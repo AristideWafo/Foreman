@@ -8,6 +8,7 @@ Ailleurs, le rejeu n'est jamais consulté : sans clé ni modèle en base, le vra
 import os
 from typing import Any
 
+from foreman.bootstrap.provider_switch import SwitchedProvider, strands_provider
 from foreman.core.catalog import Catalog, ToolDefinition
 from foreman.core.llm import LlmSettings
 from foreman.core.ports import Provider
@@ -74,9 +75,10 @@ def choose_provider(
     """`force_replay` : profil EVAL. La variable `CI` force aussi le rejeu."""
     if force_replay or os.environ.get("CI"):
         return replay
-    # Relit clé et modèle à CHAQUE appel (la page d'admin peut les changer en vol).
-    return AnthropicProvider(
-        settings or SecretLlmSettings(secrets),
-        read_tools=read_tool_definitions(catalog),
-        prompt=build_prompt(catalog),
-    )
+    read_tools, prompt = read_tool_definitions(catalog), build_prompt(catalog)
+    llm = settings or SecretLlmSettings(secrets)
+    real = AnthropicProvider(llm, read_tools=read_tools, prompt=prompt)
+    # Bascule `llm.provider` (ADR 0004) : `anthropic` reste le défaut tant que Strands n'est pas
+    # validé avec une vraie clé. Sans modèle configuré, le tour échoue (pas de rejeu silencieux).
+    strands = strands_provider(llm, read_tools, prompt)
+    return SwitchedProvider(SecretLlmSettings(secrets), real, strands)
