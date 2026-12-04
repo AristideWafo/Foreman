@@ -15,6 +15,9 @@ ROUTES = [
     ("DELETE", "/integrations/gitlab/credentials", None),
     ("PUT", "/integrations/anthropic/model", {"model": "claude-haiku-5-5"}),
     ("POST", "/integrations/gitlab/test", None),
+    ("PUT", "/integrations/gitlab/oauth/client", {"client_id": "x", "client_secret": SECRET}),
+    ("POST", "/integrations/gitlab/oauth/start", None),
+    ("GET", "/integrations/gitlab/oauth/callback", None),
 ]
 
 
@@ -28,7 +31,7 @@ async def test_org_admin_only_and_csrf(world: World) -> None:  # noqa: F811
             response = await client.request(method, "/api/admin" + path, json=body)
             assert (response.status_code, response.json()) == (403, FORBIDDEN)
     no_csrf = await world.client(root.email, csrf=False)
-    for method, path, body in ROUTES[1:]:  # méthodes non sûres sans jeton CSRF
+    for method, path, body in (r for r in ROUTES if r[0] != "GET"):  # non sûres sans jeton CSRF
         response = await no_csrf.request(method, "/api/admin" + path, json=body)
         assert (response.status_code, response.json()) == (403, FORBIDDEN)
     assert not await world.state.secrets.exists("connector.gitlab.read")

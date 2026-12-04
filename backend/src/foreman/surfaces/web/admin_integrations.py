@@ -10,7 +10,7 @@ dépendances (session, CSRF, `Origin`), mêmes erreurs opaques.
 import logging
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import SecretStr
@@ -41,11 +41,14 @@ from foreman.core.secrets import SecretError
 from foreman.core.store import StoreError
 from foreman.surfaces.web.errors import ApiError
 from foreman.surfaces.web.schemas import (
+    ErrorResponse,
     HelpView,
     IntegrationTestResult,
     IntegrationView,
     LlmView,
     ModelOption,
+    OAuthClientRequest,
+    OAuthStartResponse,
     PermissionView,
     RightView,
     SetCredentialRequest,
@@ -70,6 +73,9 @@ LLM_HELP = HelpView(
     sources=["https://platform.claude.com/docs/en/api/overview"],
 )
 _ABSENT = ConnectorState("incomplete", (), None)
+_NOT_YET: dict[int | str, dict[str, Any]] = {
+    501: {"model": ErrorResponse, "description": "Pas encore implémenté"}
+}
 
 
 def _secret_id(connector: str, token: str) -> str:
@@ -169,6 +175,7 @@ def add_integration_routes(
             status="unprobed" if state is _ABSENT else state.status,
             configured=all(t.configured for t in tokens),
             availability="available" if connector == LLM else definitions()[connector].availability,
+            auth="token" if connector == LLM else definitions()[connector].auth,
             tokens=tokens,
             help=LLM_HELP
             if connector == LLM
@@ -239,6 +246,58 @@ def add_integration_routes(
                 actor.user_id,
             )
         return Response(status_code=204)
+
+    # Routes OAuth : contrat seul (501), mêmes refus que les routes voisines.
+    @router.put(
+        "/integrations/{connector}/oauth/client",
+        status_code=204,
+        responses=_NOT_YET,
+        tags=["integrations"],
+    )
+    async def set_oauth_client(
+        connector: str,
+        body: OAuthClientRequest,
+        actor: Caller,
+        scope: Scope,
+    ) -> Response:
+        org_only(scope)
+        known(connector)
+        raise ApiError(501, "not_implemented")
+
+    @router.post(
+        "/integrations/{connector}/oauth/start",
+        response_model=OAuthStartResponse,
+        responses=_NOT_YET,
+        tags=["integrations"],
+    )
+    async def start_oauth(
+        connector: str,
+        actor: Caller,
+        scope: Scope,
+    ) -> OAuthStartResponse:
+        org_only(scope)
+        known(connector)
+        raise ApiError(501, "not_implemented")
+
+    @router.get(
+        "/integrations/{connector}/oauth/callback",
+        status_code=303,
+        response_class=Response,
+        responses=_NOT_YET,
+        tags=["integrations"],
+    )
+    async def oauth_callback(
+        connector: str,
+        actor: Caller,
+        scope: Scope,
+        code: str | None = None,
+        state: str | None = None,
+        error: str | None = None,
+    ) -> Response:
+        """Retour du fournisseur : redirigera vers `/admin`, sans écho de ses paramètres."""
+        org_only(scope)
+        known(connector)
+        raise ApiError(501, "not_implemented")
 
     @router.put("/integrations/anthropic/model", status_code=204, tags=["integrations"])
     async def set_model(

@@ -17,6 +17,7 @@ from foreman.core.catalog import (
     REGISTRY_MARKING,
     Catalog,
     CatalogError,
+    parse_connector,
     parse_policy,
     parse_referentiel,
     parse_skill,
@@ -879,3 +880,21 @@ def test_gitlab_help_is_declared_with_explicit_labels() -> None:
         "write": ["api"],
     }
     assert all(t.label not in {n, "read", "write"} for n, t in gitlab.tokens.items())
+
+
+def test_oauth_urls_must_be_https() -> None:
+    path = DEFAULT_TOOLS_ROOT / "gitlab" / "connector.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    urls = {
+        "authorize_url": "https://gitlab.com/oauth/authorize",
+        "token_url": "https://gitlab.com/oauth/token",
+        "revoke_url": "https://gitlab.com/oauth/revoke",
+        "token_info_url": "https://gitlab.com/oauth/token/info",
+    }
+    data |= {"auth": "oauth", "oauth": {**urls, "scopes": ["api"]}}
+    assert parse_connector(dump(data), "connector.yaml").auth == "oauth"
+    for field, url in urls.items():
+        for bad in (url.replace("https:", "http:"), "https://user@gitlab.com/oauth"):
+            data["oauth"] = {**urls, "scopes": ["api"], field: bad}
+            with pytest.raises(CatalogError, match=field):
+                parse_connector(dump(data), "connector.yaml")

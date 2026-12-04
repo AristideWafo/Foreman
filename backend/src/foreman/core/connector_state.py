@@ -12,9 +12,20 @@ from uuid import UUID
 
 from foreman.core.gateway.port import RightVerdict
 
-ConnectorStatus = Literal["ok", "incomplete", "revoked"]
-CredentialAction = Literal["credential.set", "credential.revoke", "credential.test", "model.set"]
+ConnectorStatus = Literal["ok", "incomplete", "revoked", "reauth_required"]
+CredentialAction = Literal[
+    "credential.set",
+    "credential.revoke",
+    "credential.test",
+    "model.set",
+    "oauth.client.set",
+    "oauth.connect",
+    "oauth.disconnect",
+    "oauth.reauth_required",
+    "oauth.refused",
+]
 CONNECTOR_TOKEN_KIND = "connector_token"  # noqa: S105 - type de secret, pas une valeur
+CONNECTOR_OAUTH_KIND = "connector_oauth"
 
 
 def connector_secret_id(connector: str, token: str) -> str:

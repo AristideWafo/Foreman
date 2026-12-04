@@ -304,6 +304,24 @@ class SetModelRequest(BaseModel):
     model: Annotated[str, Field(min_length=1, max_length=64)]
 
 
+class OAuthClientRequest(BaseModel):
+    """Application OAuth du fournisseur. Le secret est en écriture seule : jamais renvoyé."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    client_id: Annotated[str, Field(min_length=1, max_length=200)]
+    client_secret: Annotated[SecretStr, Field(min_length=1, max_length=512)]
+
+
+class OAuthStartResponse(BaseModel):
+    authorize_url: str  # page d'autorisation du fournisseur, à ouvrir par le navigateur
+
+
+class OAuthView(BaseModel):
+    client_configured: bool  # l'identifiant et le secret ne sont jamais rendus
+    redirect_uri: str  # à déclarer à l'identique chez le fournisseur
+
+
 class RightView(BaseModel):
     token: str
     right: str
@@ -351,9 +369,11 @@ class LlmView(BaseModel):
 class IntegrationView(BaseModel):
     connector: str
     kind: Literal["llm", "connector"]
-    status: Literal["ok", "incomplete", "revoked", "unprobed"]
+    status: Literal["ok", "incomplete", "revoked", "reauth_required", "unprobed"]
     configured: bool  # tous les jetons déclarés sont enregistrés
     availability: Literal["available", "soon"] = "available"  # « soon » : ni saisie ni test
+    auth: Literal["token", "oauth"] = "token"
+    oauth: OAuthView | None = None  # seulement si `auth` vaut `oauth`
     tokens: list[TokenView]
     help: HelpView | None = None
     rights: list[RightView]  # droits vérifiés par la dernière sonde
