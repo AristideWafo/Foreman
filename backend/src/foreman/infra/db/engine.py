@@ -2,14 +2,17 @@
 
 import logging
 
+from sqlalchemy import URL
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
 POOL_SIZE = 5
 MAX_OVERFLOW = 5
 POOL_TIMEOUT_S = 10
 POOL_RECYCLE_S = 1_800
 STATEMENT_TIMEOUT_MS = 15_000  # une requête bloquée ne retient pas une connexion indéfiniment
+CONNECT_TIMEOUT_S = 10
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +31,23 @@ def make_engine(url: str) -> AsyncEngine:
         pool_recycle=POOL_RECYCLE_S,
         pool_pre_ping=True,
         connect_args={"options": f"-c statement_timeout={STATEMENT_TIMEOUT_MS}"},
+    )
+
+
+def make_lock_engine(url: URL) -> AsyncEngine:
+    """Connexions dédiées aux verrous consultatifs : hors du pool (un détenteur ou un appelant en
+    attente n'en prive pas les requêtes), en AUTOCOMMIT, fermées après usage (ce qui libère le
+    verrou de session). Rien à `dispose`.
+    """
+    return create_async_engine(
+        url,
+        echo=False,
+        poolclass=NullPool,
+        isolation_level="AUTOCOMMIT",
+        connect_args={
+            "connect_timeout": CONNECT_TIMEOUT_S,
+            "options": f"-c statement_timeout={STATEMENT_TIMEOUT_MS}",
+        },
     )
 
 

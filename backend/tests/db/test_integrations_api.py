@@ -1,12 +1,17 @@
 """API `/api/admin/integrations` (#260) sur PostgreSQL réel : org_admin seul, jeton jamais rendu."""
 
+import asyncio
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import sqlalchemy as sa
 from test_admin_api import FORBIDDEN, World, make_team, world  # noqa: F401 - `world` : fixture
 
+from foreman.infra.db import tables as t
+from foreman.infra.db.connectors import PostgresConnectorStore
 from foreman.infra.db.engine import make_engine
+from foreman.infra.db.migrate import upgrade_head
 
 SECRET = "ZqXkWvJmQzPwYxRtNbHs"  # noqa: S105 - valeur factice, alphabet absent des identifiants
 ROUTES = [
@@ -105,3 +110,31 @@ async def test_soon_connectors_are_listed_but_refuse_writes(world: World) -> Non
         response = await client.request(method, base + path, json=body)
         assert (response.status_code, response.json()) == (404, {"error": "not_found"})
     assert not await world.state.secrets.exists("connector.server.read")
+
+
+async def test_mark_reauth_changes_status_and_audits_as_system(blank_database_url: str) -> None:
+    await asyncio.to_thread(upgrade_head, blank_database_url)
+    engine = make_engine(blank_database_url)
+    try:
+        store = PostgresConnectorStore(engine)
+        await store.save_change("gitlab", {}, "oauth.connect", {}, uuid4())
+        await store.mark_reauth("gitlab")
+        assert (await store.states())["gitlab"].status == "reauth_required"
+        audit = t.audit_events.c
+        async with engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    sa.select(
+                        audit.actor_kind, audit.actor_id, audit.tool, audit.params_redacted
+                    ).order_by(audit.id.desc())
+                )
+            ).first()
+        assert row is not None
+        assert tuple(row) == (
+            "system",
+            None,
+            "integration.oauth.reauth_required",
+            {"connecteur": "gitlab"},
+        )
+    finally:
+        await engine.dispose()

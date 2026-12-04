@@ -1,6 +1,8 @@
 """Secrets chiffrés en PostgreSQL : seul `SealedSecret` touche la base, jamais le texte clair."""
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
 from pydantic import SecretStr
@@ -8,18 +10,54 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from foreman.core.secrets import LOCK_TIMEOUT_S
 from foreman.core.store import StoreError
 from foreman.infra.db import tables as t
-from foreman.infra.db.engine import log_failure
+from foreman.infra.db.engine import log_failure, make_lock_engine
 from foreman.infra.secrets import Keyring, SealedSecret, open_sealed, seal
 
 _S = t.secrets
+LOCK_POLL_S = 0.1
+_TRY_LOCK = sa.text("SELECT pg_try_advisory_lock(hashtextextended(:id, 0))")
+_UNLOCK = sa.text("SELECT pg_advisory_unlock(hashtextextended(:id, 0))")
 
 
 class PostgresSecretStore:
-    def __init__(self, engine: AsyncEngine, ring: Callable[[], Keyring]) -> None:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        ring: Callable[[], Keyring],
+        *,
+        lock_timeout_s: float = LOCK_TIMEOUT_S,
+    ) -> None:
         self._engine = engine
+        self._lock_engine = make_lock_engine(engine.url)
         self._ring = ring  # relu à chaque appel : une rotation par la CLI est vue sans redémarrage
+        self.lock_timeout_s = lock_timeout_s
+
+    @asynccontextmanager
+    async def lock(self, secret_id: str) -> AsyncIterator[None]:
+        """Verrou consultatif de session, valable entre processus. Pris par interrogation : aucune
+        requête ne reste bloquée sur le serveur quand le délai expire."""
+        key = {"id": secret_id}
+        try:
+            async with self._lock_engine.connect() as conn:
+                async with asyncio.timeout(self.lock_timeout_s):
+                    # Interrogation voulue : la libération vient d'un autre processus.
+                    while not await conn.scalar(_TRY_LOCK, key):  # noqa: ASYNC110
+                        await asyncio.sleep(LOCK_POLL_S)
+                try:
+                    async with asyncio.timeout(self.lock_timeout_s):
+                        yield
+                finally:
+                    try:
+                        await conn.execute(_UNLOCK, key)
+                    except SQLAlchemyError as exc:
+                        # La fermeture de la connexion libère de toute façon le verrou.
+                        log_failure("secrets.unlock", exc)
+        except SQLAlchemyError as exc:
+            log_failure("secrets.lock", exc)
+            raise StoreError("stockage indisponible") from None
 
     async def put(self, secret_id: str, kind: str, value: SecretStr, *, created_by: str) -> None:
         sealed = seal(self._ring(), secret_id, kind, value)

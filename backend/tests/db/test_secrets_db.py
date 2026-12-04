@@ -1,8 +1,10 @@
 """Magasin de secrets en PostgreSQL réel : chiffrement, refus au démarrage, rotation (#256)."""
 
+import asyncio
 import logging
 import os
 import stat
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
@@ -12,12 +14,12 @@ from pydantic import SecretStr
 from foreman.bootstrap.configure import Profile, configure
 from foreman.bootstrap.secrets import rotate_master_key
 from foreman.config.env import ENV_DATABASE_URL, ENV_SECRETS_KEY_FILE
-from foreman.core.secrets import SecretError
+from foreman.core.secrets import SecretError, SecretStore
 from foreman.infra.db import tables as t
 from foreman.infra.db.engine import make_engine
 from foreman.infra.db.migrate import upgrade_head
 from foreman.infra.db.secrets import PostgresSecretStore
-from foreman.infra.secrets import KeyFile
+from foreman.infra.secrets import InMemorySecretStore, KeyFile, Keyring
 
 TOKEN = "glpat-tres-secret"  # noqa: S105 - valeur factice
 
@@ -104,3 +106,44 @@ async def test_demarrage_cree_la_cle_puis_refuse_sans_elle_si_des_secrets_existe
         await second.lifecycle.start()
     await second.lifecycle.stop()
     assert not key_path.exists()  # aucune nouvelle clé générée
+
+
+Locking = InMemorySecretStore | PostgresSecretStore
+
+
+@pytest.fixture(params=["memory", "postgres"])
+async def lockers(request: pytest.FixtureRequest) -> AsyncIterator[tuple[Locking, Locking]]:
+    """(détenteur, concurrent) : en PostgreSQL, deux stores, comme deux processus."""
+    ring = Keyring.of(os.urandom(32))
+    if request.param == "memory":
+        memory = InMemorySecretStore(ring)
+        yield memory, memory
+        return
+    engine = make_engine(request.getfixturevalue("blank_database_url"))
+    try:
+        yield (
+            PostgresSecretStore(engine, lambda: ring),
+            PostgresSecretStore(engine, lambda: ring),
+        )
+    finally:
+        await engine.dispose()
+
+
+async def take(store: SecretStore, secret_id: str, hold_s: float = 0) -> None:
+    async with store.lock(secret_id):
+        await asyncio.sleep(hold_s)
+
+
+async def test_verrou_exclusif_borne_et_toujours_libere(
+    lockers: tuple[Locking, Locking],
+) -> None:
+    holder, other = lockers
+    async with holder.lock("s"):  # pris avec le délai par défaut (15 s)
+        other.lock_timeout_s = 1.0
+        with pytest.raises(TimeoutError):  # exclusion : attente bornée
+            await take(other, "s")
+        await take(other, "autre")  # un autre secret reste libre
+    await take(other, "s")  # libéré à la sortie
+    with pytest.raises(TimeoutError):  # détention bornée
+        await take(other, "s", hold_s=30)
+    await take(holder, "s")  # libéré même après l'échec

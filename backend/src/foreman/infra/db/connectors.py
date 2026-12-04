@@ -85,6 +85,20 @@ class PostgresConnectorStore:
             connector, declared, actor, action, {"jetons": sorted(secret_refs)}, values
         )
 
+    async def mark_reauth(self, connector: str) -> None:
+        stmt = (
+            sa.update(_C)
+            .where(_C.c.provider == connector)
+            .values(status="reauth_required", verified_scopes={})
+        )
+        try:
+            async with self._engine.begin() as conn:
+                await conn.execute(stmt)
+                await _audit(conn, None, "oauth.reauth_required", {"connecteur": connector})
+        except SQLAlchemyError as exc:
+            log_failure("connectors.oauth.reauth_required", exc)
+            raise StoreError("stockage indisponible") from None
+
     async def _write(
         self,
         connector: str,
@@ -106,10 +120,13 @@ class PostgresConnectorStore:
             raise StoreError("stockage indisponible") from None
 
 
-async def _audit(conn: AsyncConnection, actor: UUID, action: str, params: dict[str, Any]) -> None:
+async def _audit(
+    conn: AsyncConnection, actor: UUID | None, action: str, params: dict[str, Any]
+) -> None:
+    """`actor` absent : l'action vient du système."""
     await conn.execute(
         sa.insert(t.audit_events).values(
-            actor_kind="user",
+            actor_kind="system" if actor is None else "user",
             actor_id=actor,
             tool=f"integration.{action}",
             decision="allow",

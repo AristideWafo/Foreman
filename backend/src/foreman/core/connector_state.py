@@ -67,3 +67,8 @@ class ConnectorStore(Protocol):
         """Pose ou retire des références de jetons (`credential.set` : statut `incomplete`, droits
         effacés ; `credential.revoke` : `revoked`) + audit. `model.set` n'altère que l'audit."""
         ...
+
+    async def mark_reauth(self, connector: str) -> None:
+        """L'autorisation OAuth n'est plus valable : statut `reauth_required`, droits effacés +
+        audit `oauth.reauth_required` au nom du système (aucun utilisateur n'agit)."""
+        ...

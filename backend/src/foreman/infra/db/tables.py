@@ -338,5 +338,8 @@ connectors = sa.Table(
     sa.Column("read_secret_ref", sa.Text, nullable=True),
     sa.Column("write_secret_ref", sa.Text, nullable=True),
     sa.Column("last_probe_at", sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("status IN ('ok', 'incomplete', 'revoked')", name="connectors_status_check"),
+    sa.CheckConstraint(
+        "status IN ('ok', 'incomplete', 'revoked', 'reauth_required')",
+        name="connectors_status_check",
+    ),
 )
