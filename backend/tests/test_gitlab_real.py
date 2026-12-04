@@ -17,7 +17,7 @@ from foreman.core.ports import AdapterError, ForeignResource, PermissionMissing
 from foreman.core.store import DEV_USER_ID
 from foreman.infra.file_catalog import catalog_dir_from_env, load_catalog
 from foreman.infra.secrets import InMemorySecretStore, Keyring
-from foreman.integrations.anthropic.provider import to_wire
+from foreman.integrations.anthropic.wire import to_wire
 from foreman.integrations.gitlab.adapter import RealGitLab
 from foreman.integrations.gitlab.client import GitLabClient
 from foreman.integrations.gitlab.simulated import SimulatedGitLab
