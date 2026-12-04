@@ -454,6 +454,21 @@ class ProbeDefinition(_Strict):
         return value
 
 
+# https obligatoire : ces URL reçoivent le code, le secret client et les jetons. Ni identifiants
+# dans l'URL, ni fragment.
+HttpsUrl = Annotated[str, Field(pattern=r"^https://[^\s/?#@]+(/[^\s#]*)?$", max_length=300)]
+
+
+class OAuthDeclaration(_Strict):
+    """Bloc `oauth:` d'un connecteur : points d'accès du fournisseur et scopes demandés."""
+
+    authorize_url: HttpsUrl
+    token_url: HttpsUrl
+    revoke_url: HttpsUrl | None = None
+    token_info_url: HttpsUrl | None = None
+    scopes: list[str] = Field(min_length=1, max_length=20)
+
+
 class ConnectorDefinition(_Strict):
     """`integrations/<c>/connector.yaml` : le modèle déclaratif d'un connecteur."""
 
@@ -461,6 +476,8 @@ class ConnectorDefinition(_Strict):
     version: int = Field(ge=1)
     availability: Literal["available", "soon"] = "available"  # « soon » : simulé, non configurable
     help: ConnectorHelp | None = None
+    auth: Literal["token", "oauth"] = "token"
+    oauth: OAuthDeclaration | None = None
     tokens: dict[str, TokenDeclaration] = Field(min_length=1)
     tools_enabled_when: dict[str, list[str]] = Field(default_factory=dict)
     probes: list[ProbeDefinition] = Field(min_length=1, max_length=50)
@@ -468,6 +485,8 @@ class ConnectorDefinition(_Strict):
 
     @model_validator(mode="after")
     def _coherent(self) -> "ConnectorDefinition":
+        if (self.auth == "oauth") != (self.oauth is not None):
+            raise ValueError("oauth: bloc requis avec auth: oauth, interdit sinon")
         names = [p.name for p in self.probes]
         if len(set(names)) != len(names):
             raise ValueError("probes: nom en double")

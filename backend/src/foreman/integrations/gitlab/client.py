@@ -1,25 +1,24 @@
-"""Client HTTP GitLab : base fixe gitlab.com, jeton relu à CHAQUE appel dans le magasin de secrets.
+"""Client HTTP GitLab : base fixe gitlab.com, jeton OAuth demandé à CHAQUE appel (`AccessTokens`).
 
-Le jeton ne quitte jamais ce module : ni exception, ni journal, ni URL. Les erreurs sont à message
+Le jeton ne sort qu'en en-tête `Authorization` : ni exception, ni journal, ni URL. Erreurs à message
 fixe et code fermé (`AdapterDiagnostic.code`) ; le corps d'une réponse d'erreur n'est jamais repris.
 Aucune redirection suivie (un jeton ne suit pas une redirection), délai 10 s, corps borné à 256 Kio.
 """
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Final
 
 import httpx2
 from pydantic import JsonValue
 
-from foreman.core.connector_state import CONNECTOR_TOKEN_KIND, connector_secret_id
+from foreman.core.oauth import AccessTokens, OAuthError
 from foreman.core.ports import AdapterDiagnostic, AdapterError, PermissionMissing
-from foreman.core.secrets import SecretError, SecretStore
 
 BASE_URL: Final = "https://gitlab.com/api/v4"
 TIMEOUT_S: Final = 10.0
 MAX_BODY_BYTES: Final = 256 * 1024
-TOKEN_NAMES: Final = ("read", "write")
+TOKEN_NAME: Final = "main"  # noqa: S105 - nom du jeton, pas une valeur
 
 # Code fermé -> message fixe.
 _MESSAGES: Final = {
@@ -39,35 +38,40 @@ def gitlab_error(code: str) -> AdapterError:
 
 class GitLabClient:
     def __init__(
-        self, secrets: SecretStore, *, transport: httpx2.AsyncBaseTransport | None = None
+        self,
+        tokens: AccessTokens,
+        *,
+        token_info_url: str,
+        transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
-        self._secrets = secrets
+        self._tokens = tokens
+        self._token_info_url = token_info_url
         self._transport = transport
 
     async def get(
-        self,
-        path: str,
-        params: Mapping[str, str | int] | None = None,
-        *,
-        tokens: Sequence[str] = TOKEN_NAMES,
+        self, path: str, params: Mapping[str, str | int] | None = None
     ) -> tuple[JsonValue, int | None]:
-        """GET JSON avec le premier jeton présent parmi `tokens` ; renvoie (corps, suite)."""
-        return await self._request("GET", path, params, None, tokens)
+        """GET JSON sous `/api/v4` ; renvoie (corps, page suivante)."""
+        return await self._request("GET", BASE_URL + path, params, None)
 
     async def post(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
-        """POST JSON, jeton `write` SEUL (jamais de repli sur `read`) ; 200/201 attendus."""
-        data, _ = await self._request("POST", path, None, body, ("write",))
+        """POST JSON sous `/api/v4` ; 200/201 attendus."""
+        data, _ = await self._request("POST", BASE_URL + path, None, body)
+        return data
+
+    async def token_info(self) -> JsonValue:
+        """Description du jeton courant (`/oauth/token/info`, hors `/api/v4`)."""
+        data, _ = await self._request("GET", self._token_info_url, None, None)
         return data
 
     async def _request(
         self,
         method: str,
-        path: str,
+        url: str,
         params: Mapping[str, str | int] | None,
         body_in: Mapping[str, JsonValue] | None,
-        tokens: Sequence[str],
     ) -> tuple[JsonValue, int | None]:
-        token = await self._token(tokens)
+        token = await self._token()
         body = bytearray()
         try:
             async with (
@@ -76,15 +80,15 @@ class GitLabClient:
                 ) as http,
                 http.stream(
                     method,
-                    BASE_URL + path,
-                    params=dict(params or {}),
+                    url,
+                    params=dict(params) if params else None,
                     json=None if body_in is None else dict(body_in),
-                    headers={"PRIVATE-TOKEN": token, "Accept": "application/json"},
+                    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
                 ) as response,
             ):
                 status = response.status_code
                 if status in (401, 403):
-                    raise PermissionMissing("gitlab", tokens[0])
+                    raise PermissionMissing("gitlab", TOKEN_NAME)
                 if status == 404:
                     raise gitlab_error("not_found")
                 if status == 429:
@@ -106,14 +110,10 @@ class GitLabClient:
             raise gitlab_error("bad_response") from None
         return data, int(next_page) if next_page.isdigit() else None
 
-    async def _token(self, names: Sequence[str]) -> str:
-        for name in names:
-            try:
-                secret = await self._secrets.get(
-                    connector_secret_id("gitlab", name), CONNECTOR_TOKEN_KIND
-                )
-            except SecretError:
-                raise gitlab_error("storage") from None
-            if secret is not None:
-                return secret.get_secret_value()
-        raise PermissionMissing("gitlab", names[0])
+    async def _token(self) -> str:
+        try:
+            return (await self._tokens.bearer()).get_secret_value()
+        except OAuthError as exc:
+            if exc.code in ("not_connected", "reauth_required", "client_missing"):
+                raise PermissionMissing("gitlab", TOKEN_NAME) from None
+            raise gitlab_error("storage" if exc.code == "storage" else "unavailable") from None

@@ -12,14 +12,14 @@ from foreman.bootstrap.configure import App, Profile, configure, parse_dev_membe
 from foreman.core.clarification import answer_text
 from foreman.core.events import ClarificationQuestion
 from foreman.core.planning import Draft, DraftStep, Planner
-from foreman.core.ports import ConversationMessage, ModelReply, Provider
+from foreman.core.ports import AgentLoop, ConversationMessage
 from foreman.core.store import ADMIN_ROLES, DEV_USER_ID, DEV_USER_NAME
 from foreman.core.turn import TurnService
-from foreman.infra.file_catalog import catalog_dir_from_env, load_catalog
+from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
-from foreman.infra.replay_provider import ReplayProvider
+from foreman.integrations.strands.loop import StrandsAgentLoop
 from foreman.surfaces.web.app import create_app
-from support import NoReads, make_planner
+from support import ModelReply, NoReads, ScriptedProvider, loop_for, make_planner, replayed_loop
 
 
 class GatedProvider:
@@ -41,15 +41,16 @@ class ExplodingProvider:
 
 
 def build_app(
-    provider: Provider, projects: InMemoryProjectStore | None = None
+    provider: ScriptedProvider | AgentLoop, projects: InMemoryProjectStore | None = None
 ) -> tuple[FastAPI, InMemoryEventLog]:
     log = InMemoryEventLog()
     store = projects or InMemoryProjectStore()
+    loop = provider if isinstance(provider, StrandsAgentLoop) else loop_for(provider)  # type: ignore[arg-type]
     state = App(
         profile=Profile.WEB,
         projects=store,
         events=log,
-        turns=TurnService(provider, log, make_planner(), store, NoReads()),
+        turns=TurnService(loop, log, make_planner(), store, NoReads()),
     )
     return create_app(state), log
 
@@ -107,7 +108,7 @@ def test_me_is_the_dev_identity_and_a_developer_cannot_give_the_admin_approval()
 
 
 async def test_projects_are_listed_newest_first() -> None:
-    app, _ = build_app(ReplayProvider.from_dir(catalog_dir_from_env()))
+    app, _ = build_app(replayed_loop())
     async with http(app) as client:
         for title in ("premier", "second"):
             await client.post("/api/projects", json={"title": title})
@@ -116,7 +117,7 @@ async def test_projects_are_listed_newest_first() -> None:
 
 
 async def test_project_lifecycle_and_a_turn_through_the_api() -> None:
-    app, log = build_app(ReplayProvider.from_dir(catalog_dir_from_env()))
+    app, log = build_app(replayed_loop())
     async with http(app) as client:
         created = await client.post("/api/projects", json={"title": "Safe Eat"})
         assert created.status_code == 201
@@ -148,7 +149,7 @@ async def test_project_lifecycle_and_a_turn_through_the_api() -> None:
 
 
 async def test_unknown_project_is_an_opaque_404() -> None:
-    app, _ = build_app(ReplayProvider.from_dir(catalog_dir_from_env()))
+    app, _ = build_app(replayed_loop())
     async with http(app) as client:
         missing = f"/api/projects/{uuid4()}"
         for response in (
@@ -160,7 +161,7 @@ async def test_unknown_project_is_an_opaque_404() -> None:
 
 
 async def test_message_validation_does_not_echo_the_input() -> None:
-    app, _ = build_app(ReplayProvider.from_dir(catalog_dir_from_env()))
+    app, _ = build_app(replayed_loop())
     async with http(app) as client:
         project = (await client.post("/api/projects")).json()
         secret = "mot-de-passe-" + "x" * 4000
@@ -213,9 +214,7 @@ async def test_provider_failure_through_the_api_leaks_nothing() -> None:
 
 
 async def test_project_cap_is_a_503() -> None:
-    app, _ = build_app(
-        ReplayProvider.from_dir(catalog_dir_from_env()), InMemoryProjectStore(max_projects=1)
-    )
+    app, _ = build_app(replayed_loop(), InMemoryProjectStore(max_projects=1))
     async with http(app) as client:
         assert (await client.post("/api/projects")).status_code == 201
         full = await client.post("/api/projects")

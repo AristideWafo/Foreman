@@ -12,9 +12,20 @@ from uuid import UUID
 
 from foreman.core.gateway.port import RightVerdict
 
-ConnectorStatus = Literal["ok", "incomplete", "revoked"]
-CredentialAction = Literal["credential.set", "credential.revoke", "credential.test", "model.set"]
+ConnectorStatus = Literal["ok", "incomplete", "revoked", "reauth_required"]
+CredentialAction = Literal[
+    "credential.set",
+    "credential.revoke",
+    "credential.test",
+    "model.set",
+    "oauth.client.set",
+    "oauth.connect",
+    "oauth.disconnect",
+    "oauth.reauth_required",
+    "oauth.refused",
+]
 CONNECTOR_TOKEN_KIND = "connector_token"  # noqa: S105 - type de secret, pas une valeur
+CONNECTOR_OAUTH_KIND = "connector_oauth"
 
 
 def connector_secret_id(connector: str, token: str) -> str:
@@ -42,7 +53,8 @@ class ConnectorStore(Protocol):
         rights: tuple[RightVerdict, ...],
         actor: UUID,
     ) -> None:
-        """Enregistre le résultat d'une sonde (statut, droits vérifiés, date) + audit `.test`."""
+        """Enregistre le résultat d'une sonde (statut, droits vérifiés, date) + audit `.test`.
+        `reauth_required` n'est remplacé que par `ok`."""
         ...
 
     async def save_change(
@@ -53,6 +65,17 @@ class ConnectorStore(Protocol):
         secret_refs: Mapping[str, str | None],
         actor: UUID,
     ) -> None:
-        """Pose ou retire des références de jetons (`credential.set` : statut `incomplete`, droits
-        effacés ; `credential.revoke` : `revoked`) + audit. `model.set` n'altère que l'audit."""
+        """Pose ou retire des références de jetons (`credential.set`, `oauth.connect` : statut
+        `incomplete`, droits effacés ; `credential.revoke`, `oauth.disconnect` : `revoked`) + audit.
+        `model.set` n'altère que l'audit."""
+        ...
+
+    async def save_refusal(self, connector: str, reason: str, actor: UUID) -> None:
+        """Retour OAuth refusé : audit `oauth.refused` seul (`reason` : code d'une liste fermée),
+        l'état du connecteur ne change pas."""
+        ...
+
+    async def mark_reauth(self, connector: str) -> None:
+        """L'autorisation OAuth n'est plus valable : statut `reauth_required`, droits effacés +
+        audit `oauth.reauth_required` au nom du système (aucun utilisateur n'agit)."""
         ...

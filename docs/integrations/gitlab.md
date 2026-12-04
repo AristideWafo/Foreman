@@ -32,46 +32,78 @@ Bornes (imposées par l'adaptateur, pas par le modèle) :
 - **Fichiers refusés** : `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `*.p12`,
   `*.pfx`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `*.tfstate`, `*.tfvars` ; binaires et fichiers de plus de 64 Kio.
 - `Gateway.read` refuse les connecteurs non `available` (serveur, DNS).
-- **Les lectures ne sont pas bornées au projet** : tout membre peut lire tout dépôt visible par le jeton `read` de
+- **Les lectures ne sont pas bornées au projet** : tout membre peut lire tout dépôt visible par le compte connecté à
   la plateforme (décision assumée).
 - Les champs renvoyés sont une liste d'autorisation (par exemple `runners_token` n'en fait pas partie).
 
-## Jetons et configuration
+## Connexion OAuth
 
-Deux jetons d'accès personnels GitLab, saisis par un `org_admin` dans **Admin > Intégrations** :
+Foreman se connecte à gitlab.com par OAuth 2.0 (code d'autorisation + PKCE S256). Un seul jeton par plateforme, de
+scope **`api`** ; aucun jeton n'est saisi à la main (`PUT /credentials` répond 404 pour GitLab).
 
-| Jeton | Droit | Sert à |
-| --- | --- | --- |
-| lecture (`read`) | `read_api` | les 8 outils de lecture |
-| écriture (`write`) | `api` | `create_group`, `create_project` |
+**Risque accepté** : `api` donne la lecture et l'écriture complètes, donc le jeton des lectures peut écrire. Le modèle
+ne voit que les outils `read`, le chat refuse toute autre classe et le rôle Owner est vérifié à chaque création.
 
-Aucun autre droit ne doit être coché. Créez-les avec un compte Owner des groupes que Foreman doit gérer
-(l'aide « Comment configurer ? » de la page détaille les étapes). Le bouton **Tester** interroge
-`GET /personal_access_tokens/self` et indique si le droit attendu est présent, absent ou en trop. Les jetons ne sont
-jamais renvoyés par l'API (seulement « présent / absent »).
+L'écran (boutons « Connecter » / « Déconnecter », URI à copier) arrive avec la PR-E (#336) ; les routes sont
+réservées à l'`org_admin` en mode `session`.
+
+### Enregistrer l'application (une fois)
+
+1. Sur gitlab.com, ouvrir les applications OAuth du groupe racine (Settings > Applications, de préférence) ou du compte.
+2. Nom : `Foreman`. **Redirect URI**, exactement celle affichée par Foreman (`oauth.redirect_uri`) :
+
+       <FOREMAN_PUBLIC_URL>/api/admin/integrations/gitlab/oauth/callback
+
+   En local : `http://localhost:8000/api/admin/integrations/gitlab/oauth/callback`. Une application par environnement
+   (plusieurs URI par application : non vérifié).
+3. Cocher « Confidential » et le **seul** scope `api`.
+4. Enregistrer l'Application ID et le Secret dans Administration > Intégrations (`PUT .../oauth/client`). Ils sont
+   chiffrés en base et jamais renvoyés (`client_configured` seulement).
+5. Se connecter à gitlab.com avec le compte **Owner** des groupes à gérer (de préférence un compte de service), puis
+   « Connecter » (`POST .../oauth/start`).
+
+### Retour, déconnexion et audit
+
+- Le retour redirige (303) vers `/admin?tab=integrations&oauth=connected|denied|failed`, sans reprendre `code`,
+  `state` ni `error`. Le `state` est à usage unique, valable 10 minutes et lié à la session et au compte qui a
+  démarré ; le rôle `org_admin` est revérifié. Le cookie de session (`SameSite=lax`) accompagne cette navigation.
+  Limite : 10 demandes par minute et par administrateur.
+- Une sonde suit toute connexion réussie (`GET /oauth/token/info` et liste des groupes). Si elle échoue, le statut
+  reste `incomplete` : utiliser « Tester ».
+- « Déconnecter » (`DELETE .../credentials`) supprime les jetons locaux puis les révoque chez GitLab au mieux
+  (échec : `oauth_revoke_failed` dans les journaux ; vérifier alors sur gitlab.com, Authorized applications).
+  L'application enregistrée est conservée.
+- Enregistrer une application d'un autre Application ID alors que GitLab est connecté supprime le jeton :
+  statut « Reconnexion requise ». Renouveler seulement le Secret le conserve.
+- Jeton refusé au rafraîchissement : statut `reauth_required`, il faut reconnecter.
+- Audit : `integration.oauth.client.set`, `.connect`, `.disconnect`, `.reauth_required` (système), `.refused`
+  (raison codée), sans aucune valeur.
+
+**Journaux d'accès** : le `code` et le `state` figurent dans l'URL de retour, donc dans les journaux d'accès
+(uvicorn, Traefik). Accepté : usage unique, courte durée, et le `code` est inutilisable sans le `code_verifier`
+(PKCE) ni le secret client. Restreindre tout de même l'accès à ces journaux.
 
 ## Faux ou vrai GitLab
 
 | Situation | Backend |
 | --- | --- |
 | `CI` défini, profil EVAL ou `force_fake` | faux |
-| Autre cas | vrai (jeton relu à chaque appel) |
+| Autre cas | vrai (jeton relu et rafraîchi à chaque appel) |
 
-Il n'y a **jamais de repli** : sans jeton, les outils GitLab échouent en `PermissionMissing` ; une erreur du vrai
-GitLab est remontée, elle ne bascule pas sur le faux. Une écriture sans jeton `write` est refusée de même.
-Impact : en développement local sans jeton, définir `CI=1` (faux) ou saisir un jeton.
+Il n'y a **jamais de repli** : sans connexion, les outils GitLab échouent en `PermissionMissing` ; une erreur du vrai
+GitLab est remontée, elle ne bascule pas sur le faux. En développement local sans application OAuth, définir `CI=1`.
 
 ## Flux d'écriture
 
 1. Le modèle propose un plan (`propose_plan`) ; le parent est celui que **l'utilisateur désigne** (jamais choisi sur
    la foi d'un contenu lu), et le `full_path` du parent figure dans le titre de l'étape. La carte affiche le groupe parent.
 2. Un admin approuve (matrice R1-R10 inchangée : un membre propose, l'admin approuve).
-3. Le moteur exécute avec le jeton `write`.
+3. Le moteur exécute avec le jeton de la connexion.
 
 Règles de l'adaptateur réel :
 
 - **Parent** : `parent_group_id` est un entier > 0 ; il n'y a plus de groupe racine fixe. Le droit est vérifié
-  **à chaque création** sur le compte du jeton `write` de la plateforme (pas sur l'utilisateur) : il doit être
+  **à chaque création** sur le compte connecté à la plateforme (pas sur l'utilisateur) : il doit être
   **Owner** (niveau GitLab 50) du groupe parent, sinon `PermissionMissing` et aucun POST. La vraie garde est
   l'approbation admin.
 - **Isolation entre projets** conservée : un parent enregistré pour un autre projet donne `scope_violation`.
@@ -93,7 +125,7 @@ La durée du tour, lectures comprises, est bornée par `max_seconds`. Budgets pa
 ## Pause sur droit manquant
 
 Si une lecture du chat est refusée avec le code `permission_missing` (sonde en échec, ou GitLab répond 401/403, ou jeton
-absent), le tour s'arrête : le modèle n'est pas rappelé. Le front reçoit une carte `permission` (`connector`, `tool`,
+absent ou `reauth_required`), le tour s'arrête : le modèle n'est pas rappelé. Le front reçoit une carte `permission` (`connector`, `tool`,
 `token`, `label`, `scopes`, `boundary`), puis `turn_status: completed`. Ces champs viennent de la déclaration du jeton
 dans le catalogue, jamais d'un texte d'adaptateur ni d'une exception. La carte nomme le droit, renvoie vers
 Administration > Intégrations (bouton « Vérifier ») et propose « Relancer » (même demande). Si la recherche dans le
@@ -102,10 +134,10 @@ concernées (voir #54).
 
 ## Sécurité
 
-- Le jeton n'est jamais exposé : ni dans les logs, ni dans les prompts, ni dans les erreurs (message fixe, un `glpat-`
-  cité par GitLab est masqué). Pas de redirection suivie, base fixe `gitlab.com`.
+- Jetons, secret client et `code` ne sont jamais exposés : ni réponse d'API, ni journal applicatif (journaux d'accès :
+  voir plus haut), ni prompt, ni erreur (codes fermés). Pas de redirection suivie, hôte fixe `gitlab.com`.
 - Les résultats de lecture sont des **données non fiables** : ils arrivent au modèle en blocs `tool_result`
   `{"tool", "untrusted_data"}`, masqués et aliasés, jamais en message `user`. Voir l'ADR 0002.
 - Chaque lecture écrit une ligne d'audit (règle `R1-lecture`) avec la taille du résultat, jamais le contenu.
-- `.gitleaksignore` (racine) liste les faux jetons de test par empreinte.
+- `.gitleaksignore` (racine) liste par empreinte les faux secrets de test présents dans l'historique.
 - Appels et résultats d'outils restent en mémoire pendant le tour, jamais dans le journal d'événements.

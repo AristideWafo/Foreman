@@ -26,7 +26,8 @@ from foreman.surfaces.web.tasks import TaskRegistry
 
 
 class NoStoreAdmin:
-    """`Cache-Control: no-store` sur TOUTE réponse de `/api/admin` (erreurs comprises)."""
+    """`Cache-Control: no-store` sur TOUTE réponse de `/api/admin` (erreurs comprises) ; le retour
+    OAuth, dont l'URL porte `code` et `state`, reçoit en plus `Referrer-Policy: no-referrer`."""
 
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
@@ -40,6 +41,8 @@ class NoStoreAdmin:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers["Cache-Control"] = "no-store"
+                if scope["path"].endswith("/oauth/callback"):
+                    headers["Referrer-Policy"] = "no-referrer"
             await send(message)
 
         await self._app(scope, receive, send_no_store)

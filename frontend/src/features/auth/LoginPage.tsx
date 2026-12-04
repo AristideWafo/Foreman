@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, login } from "../../api/client";
 import { AuthPage, Field } from "./AuthForm";
 
@@ -14,6 +14,8 @@ function describeLoginError(error: unknown): string {
 
 export function LoginPage() {
   const navigate = useNavigate();
+  // Page demandée avant la connexion (état de navigation interne, jamais un paramètre d'URL).
+  const from = (useLocation().state as { from?: string } | null)?.from ?? "/";
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,7 +23,7 @@ export function LoginPage() {
     mutationFn: login,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      await navigate("/", { replace: true });
+      await navigate(from, { replace: true });
     },
   });
   return (

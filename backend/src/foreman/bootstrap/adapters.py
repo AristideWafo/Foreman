@@ -2,28 +2,22 @@
 
 Seul endroit où `integrations` est importé : le cœur et le moteur ne connaissent que le port
 `ToolAdapter`, et n'atteignent un adaptateur que par la `Gateway`. Cette semaine, ce sont les
-faux (serveur, DNS) ; GitLab est le vrai (`ConfiguredGitLab`), sauf en CI, EVAL ou `force_fake`.
+faux (serveur, DNS) ; GitLab est le vrai (`RealGitLab`, sans repli), sauf en CI, EVAL ou
+`force_fake`.
 """
 
 import os
 import secrets
 from collections.abc import Mapping
 
-from pydantic import JsonValue
-
+from foreman.config.env import DEFAULT_PUBLIC_URL
 from foreman.core.catalog import Catalog
-from foreman.core.connector_state import ConnectorStore, connector_secret_id
+from foreman.core.connector_state import ConnectorStore
 from foreman.core.gateway.pipeline import ToolGateway
-from foreman.core.ports import (
-    AdapterResult,
-    ConnectorProber,
-    MemberStore,
-    PermissionMissing,
-    ProbeOutcome,
-    ToolAdapter,
-)
+from foreman.core.ports import ConnectorProber, MemberStore, ToolAdapter
 from foreman.core.secrets import SecretStore
 from foreman.core.store import Stores
+from foreman.infra.oauth import OAuthClient
 from foreman.integrations.dns.simulated import SimulatedDns
 from foreman.integrations.gitlab.adapter import RealGitLab
 from foreman.integrations.gitlab.client import GitLabClient
@@ -40,32 +34,26 @@ from foreman.integrations.server.simulated import SimulatedServer
 ID_SPACE = 2_000_000_000
 
 
-WRITE_TOOLS = frozenset({"gitlab.create_group", "gitlab.create_project"})
-
-
-class ConfiguredGitLab:
-    """Le vrai GitLab, sans repli : le faux ne sert que pour la CI, EVAL ou `force_fake`.
-
-    Sans jeton, les lectures et les sondes échouent en `PermissionMissing` (le jeton est relu à
-    chaque appel, la page d'admin peut le changer en vol). Une écriture sans jeton d'écriture est
-    refusée de même. Une erreur du vrai ne retombe jamais sur le faux.
-    """
-
-    def __init__(self, real: RealGitLab, store: SecretStore) -> None:
-        self._real = real
-        self._secrets = store
-
-    async def execute(
-        self, tool: str, params: Mapping[str, JsonValue], idempotency_key: str
-    ) -> AdapterResult:
-        if tool in WRITE_TOOLS and not await self._secrets.exists(
-            connector_secret_id("gitlab", "write")
-        ):
-            raise PermissionMissing("gitlab", "write")
-        return await self._real.execute(tool, params, idempotency_key)
-
-    async def probe(self, token: str, name: str, call: str) -> ProbeOutcome:
-        return await self._real.probe(token, name, call)  # jeton absent : droit manquant
+def build_oauth(
+    catalog: Catalog,
+    store: SecretStore,
+    *,
+    public_url: str = DEFAULT_PUBLIC_URL,
+    connector_store: ConnectorStore | None = None,
+) -> dict[str, OAuthClient]:
+    """Un client OAuth par connecteur `auth: oauth`. L'URI de retour est celle des routes web."""
+    base = public_url.rstrip("/")
+    return {
+        name: OAuthClient(
+            name,
+            definition.oauth,
+            store,
+            redirect_uri=f"{base}/api/admin/integrations/{name}/oauth/callback",
+            connectors=connector_store,
+        )
+        for name, definition in catalog.connectors.items()
+        if definition.oauth is not None
+    }
 
 
 def build_adapters(
@@ -74,6 +62,7 @@ def build_adapters(
     *,
     durable_registry: bool = False,
     force_fake: bool = False,
+    oauth: Mapping[str, OAuthClient] | None = None,
 ) -> dict[str, ToolAdapter]:
     """Un adaptateur par connecteur, configuré depuis les référentiels du catalogue.
 
@@ -86,8 +75,11 @@ def build_adapters(
     )
     gitlab: ToolAdapter = fake
     if not (force_fake or os.environ.get("CI")):
-        real = RealGitLab(GitLabClient(store))
-        gitlab = ConfiguredGitLab(real, store)
+        declaration = catalog.connectors["gitlab"].oauth
+        if declaration is None or declaration.token_info_url is None:
+            raise ValueError("gitlab : bloc oauth avec token_info_url requis")
+        tokens = (oauth or build_oauth(catalog, store))["gitlab"]
+        gitlab = RealGitLab(GitLabClient(tokens, token_info_url=declaration.token_info_url))
     return {
         "gitlab": gitlab,
         "server": SimulatedServer(),
@@ -104,9 +96,10 @@ def build_gateway(
     durable_registry: bool = False,
     connector_store: ConnectorStore | None = None,
     force_fake: bool = False,
+    oauth: Mapping[str, OAuthClient] | None = None,
 ) -> ToolGateway:
     adapters = build_adapters(
-        catalog, store, durable_registry=durable_registry, force_fake=force_fake
+        catalog, store, durable_registry=durable_registry, force_fake=force_fake, oauth=oauth
     )
     return ToolGateway(
         catalog=catalog,

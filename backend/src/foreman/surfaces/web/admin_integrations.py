@@ -3,21 +3,31 @@
 Le jeton est en écriture seule : il entre par `PUT .../credentials`, part chiffré dans le magasin
 de secrets et n'en ressort jamais (ni réponse, ni journal, ni audit, ni message d'erreur). Le corps
 de requête n'est jamais journalisé. Chaque changement écrit son audit dans la transaction de
-`ConnectorStore`, sans le jeton. Les routes sont montées sur le routeur d'`admin_api` : mêmes
-dépendances (session, CSRF, `Origin`), mêmes erreurs opaques.
+`ConnectorStore`, sans le jeton.
+
+Connecteurs OAuth : les jetons restent dans `app.oauth`, la surface n'en voit aucun. Le retour du
+fournisseur est un GET (cookie `SameSite=lax` envoyé sur cette navigation) : l'exemption CSRF des
+méthodes sûres est compensée par un `state` à usage unique lié à la session et au compte. Il répond
+303 vers `/admin`, sans reprendre `code`, `state` ni `error`.
+
+Les routes sont montées sur le routeur d'`admin_api` : mêmes dépendances (session, CSRF, `Origin`),
+mêmes erreurs opaques.
 """
 
 import logging
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
-from typing import Annotated, Literal
+from functools import partial
+from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import SecretStr
 
 from foreman.bootstrap.configure import App
 from foreman.bootstrap.llm import chosen_model, declared_models, probe_llm
 from foreman.core.accounts import AdminScope
+from foreman.core.auth import token_hash
 from foreman.core.catalog import ConnectorDefinition
 from foreman.core.connector_state import (
     CONNECTOR_TOKEN_KIND,
@@ -37,15 +47,20 @@ from foreman.core.llm import (
     LLM_MODEL_KIND,
     LlmNotConfigured,
 )
+from foreman.core.oauth import OAuthConnector, OAuthError
 from foreman.core.secrets import SecretError
 from foreman.core.store import StoreError
 from foreman.surfaces.web.errors import ApiError
 from foreman.surfaces.web.schemas import (
+    ErrorResponse,
     HelpView,
     IntegrationTestResult,
     IntegrationView,
     LlmView,
     ModelOption,
+    OAuthClientRequest,
+    OAuthStartResponse,
+    OAuthView,
     PermissionView,
     RightView,
     SetCredentialRequest,
@@ -70,6 +85,10 @@ LLM_HELP = HelpView(
     sources=["https://platform.claude.com/docs/en/api/overview"],
 )
 _ABSENT = ConnectorState("incomplete", (), None)
+_RETURN_PAGE = "/admin?tab=integrations&oauth="
+_TOO_MANY: dict[int | str, dict[str, Any]] = {
+    429: {"model": ErrorResponse, "description": "Trop de demandes (`too_many_requests`)"}
+}
 
 
 def _secret_id(connector: str, token: str) -> str:
@@ -85,7 +104,7 @@ def _storage() -> Iterator[None]:
     """Panne de stockage ou de chiffrement : journal sans détail, erreur opaque."""
     try:
         yield
-    except (StoreError, SecretError) as exc:
+    except (StoreError, SecretError, OAuthError) as exc:
         log.warning("intégrations : stockage en échec (%s)", type(exc).__name__)
         raise ApiError(500, "internal_error") from None
 
@@ -102,7 +121,7 @@ def add_integration_routes(
     """Dépendances d'`admin_api` : session + CSRF, puis périmètre d'administration."""
     Caller = Annotated[Principal, Depends(current_principal)]
     Scope = Annotated[AdminScope, Depends(admin_scope)]
-    limiter = ProbeLimiter()  # 10 par minute et par acteur, séparément pour `set` et `test`
+    limiter = ProbeLimiter()  # 10 par minute et par acteur, séparément pour chaque famille
 
     def store() -> ConnectorStore:
         if app.connectors is None:
@@ -124,7 +143,13 @@ def add_integration_routes(
             return LLM_DECLARED
         return {k: list(v.scopes) for k, v in definitions()[connector].tokens.items()}
 
-    def throttle(kind: Literal["set", "test"], actor: Principal) -> None:
+    def oauth_of(connector: str) -> OAuthConnector:
+        known(connector)
+        if connector not in app.oauth:
+            raise ApiError(404, "not_found")
+        return app.oauth[connector]
+
+    def throttle(kind: Literal["set", "test", "callback"], actor: Principal) -> None:
         if not limiter.allow(f"{kind}:{actor.user_id}"):
             raise ApiError(429, "too_many_requests")
 
@@ -163,12 +188,20 @@ def add_integration_routes(
                 for m in declared_models()
             ]
             llm = LlmView(models=models, model=chosen)
+        oauth = None
+        if (client := app.oauth.get(connector)) is not None:
+            oauth = OAuthView(
+                client_configured=await client.client_configured(),
+                redirect_uri=client.redirect_uri,
+            )
         return IntegrationView(
             connector=connector,
             kind="llm" if connector == LLM else "connector",
             status="unprobed" if state is _ABSENT else state.status,
             configured=all(t.configured for t in tokens),
             availability="available" if connector == LLM else definitions()[connector].availability,
+            auth="token" if connector == LLM else definitions()[connector].auth,
+            oauth=oauth,
             tokens=tokens,
             help=LLM_HELP
             if connector == LLM
@@ -195,6 +228,8 @@ def add_integration_routes(
         """Jeton en écriture seule. Remet le statut à `incomplete` : relancer la sonde."""
         org_only(scope)
         known(connector)
+        if connector != LLM and definitions()[connector].auth == "oauth":
+            raise ApiError(404, "not_found")  # aucun jeton saisi à la main : OAuth seul
         names = list(declared(connector))
         name = body.name or (names[0] if len(names) == 1 else None)
         value = body.token.get_secret_value()
@@ -225,20 +260,151 @@ def add_integration_routes(
         actor: Caller,
         scope: Scope,
     ) -> Response:
+        """Connecteur OAuth : déconnexion (suppression locale puis révocation chez le
+        fournisseur au mieux) ; l'application OAuth saisie est conservée."""
         org_only(scope)
         known(connector)
         names = list(declared(connector))
+        oauth = definitions()[connector].auth == "oauth" if connector != LLM else False
         with refusals(), _storage():
-            for name in names:
-                await app.secrets.delete(_secret_id(connector, name))
-            await store().save_change(
+            record = partial(
+                store().save_change,
                 connector,
                 declared(connector),
-                "credential.revoke",
+                "oauth.disconnect" if oauth else "credential.revoke",
                 dict.fromkeys(names),
                 actor.user_id,
             )
+            if oauth:  # statut écrit sous le verrou du jeton, avant la révocation distante
+                await oauth_of(connector).disconnect(record=record)
+            else:
+                for name in names:
+                    await app.secrets.delete(_secret_id(connector, name))
+                await record()
         return Response(status_code=204)
+
+    @router.put(
+        "/integrations/{connector}/oauth/client",
+        status_code=204,
+        responses=_TOO_MANY,
+        tags=["integrations"],
+    )
+    async def set_oauth_client(
+        connector: str,
+        body: OAuthClientRequest,
+        actor: Caller,
+        scope: Scope,
+    ) -> Response:
+        """Application OAuth du fournisseur : le secret est en écriture seule."""
+        org_only(scope)
+        client = oauth_of(connector)
+        secret = body.client_secret.get_secret_value()
+        if any(c.isspace() for c in body.client_id + secret):
+            raise ApiError(422, "invalid_request")
+        throttle("set", actor)
+        with refusals(), _storage():
+            record = partial(
+                store().save_change,
+                connector,
+                declared(connector),
+                "oauth.client.set",
+                {},
+                actor.user_id,
+            )
+            await client.set_client(
+                body.client_id, body.client_secret, created_by=str(actor.user_id), record=record
+            )
+        return Response(status_code=204)
+
+    @router.post(
+        "/integrations/{connector}/oauth/start",
+        response_model=OAuthStartResponse,
+        responses=_TOO_MANY,
+        tags=["integrations"],
+    )
+    async def start_oauth(
+        connector: str,
+        request: Request,
+        actor: Caller,
+        scope: Scope,
+    ) -> OAuthStartResponse:
+        """URL d'autorisation, liée à cette session. 409 si l'application OAuth manque."""
+        org_only(scope)
+        client = oauth_of(connector)
+        throttle("set", actor)
+        try:
+            url = await client.authorize_url(
+                session_hash=token_hash(request.state.session_token), user_id=actor.user_id
+            )
+        except OAuthError as exc:
+            if exc.code == "client_missing":
+                raise ApiError(409, "conflict") from None
+            log.warning("oauth_start_failed code=%s", exc.code)
+            raise ApiError(500, "internal_error") from None
+        return OAuthStartResponse(authorize_url=url)
+
+    @router.get(
+        "/integrations/{connector}/oauth/callback",
+        status_code=303,
+        response_class=Response,
+        responses=_TOO_MANY,
+        tags=["integrations"],
+    )
+    async def oauth_callback(
+        connector: str,
+        request: Request,
+        actor: Caller,
+        scope: Scope,  # org_admin relu en base au retour
+        code: Annotated[str | None, Query(max_length=1024)] = None,
+        state: Annotated[str | None, Query(max_length=128)] = None,
+        error: Annotated[str | None, Query(max_length=128)] = None,
+    ) -> Response:
+        """Retour du fournisseur : redirige vers `/admin`, sans écho de ses paramètres."""
+        org_only(scope)
+        client = oauth_of(connector)
+        throttle("callback", actor)
+        outcome = await _finish_oauth(
+            connector,
+            client,
+            state=state or "",
+            code=None if error is not None else code,
+            session_hash=token_hash(request.state.session_token),
+            actor=actor.user_id,
+        )
+        return Response(status_code=303, headers={"Location": _RETURN_PAGE + outcome})
+
+    async def _finish_oauth(
+        connector: str,
+        client: OAuthConnector,
+        *,
+        state: str,
+        code: str | None,
+        session_hash: str,
+        actor: UUID,
+    ) -> Literal["connected", "denied", "failed"]:
+        refs = {name: _secret_id(connector, name) for name in declared(connector)}
+        record = partial(
+            store().save_change, connector, declared(connector), "oauth.connect", refs, actor
+        )
+        try:
+            await client.connect(
+                state=state, code=code, session_hash=session_hash, user_id=actor, record=record
+            )
+        except OAuthError as exc:  # audit non écrit compris (`storage`) : connexion annulée
+            log.warning("oauth_callback_refused code=%s", exc.code)
+            try:
+                await store().save_refusal(connector, exc.code, actor)
+            except StoreError:
+                log.warning("oauth_callback : audit du refus non écrit")
+            return "denied" if exc.code == "denied" else "failed"
+        # Sonde obligatoire : `ConnectorProbes` ne relit la base qu'une fois par processus, seule
+        # une sonde lève un blocage resté en mémoire. Son échec laisse le statut `incomplete`.
+        if app.gateway is not None:
+            try:
+                await app.gateway.probe(connector, actor)
+            except (ProbeDenied, CallFailed) as exc:
+                log.warning("oauth_callback : sonde en échec code=%s", exc.code)
+        return "connected"
 
     @router.put("/integrations/anthropic/model", status_code=204, tags=["integrations"])
     async def set_model(

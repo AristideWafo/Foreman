@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { IntegrationHelp } from "./IntegrationHelp";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
+import { OAuthConnection } from "./OAuthConnection";
 import { ActionError } from "./QueryStatus";
 import {
   useRevokeCredentials,
@@ -29,6 +30,9 @@ const VERDICTS: Record<RightView["verdict"], { label: string; icon: typeof Check
 };
 
 function StatusBadge({ integration: i }: { integration: IntegrationView }) {
+  if (i.status === "reauth_required") {
+    return <Badge variant="destructive">Reconnexion requise</Badge>;
+  }
   if (!i.configured) return <Badge variant="secondary">Non configuré</Badge>;
   if (i.status === "ok") return <Badge>Complet</Badge>;
   if (i.status === "incomplete") return <Badge variant="outline">Incomplet</Badge>;
@@ -122,9 +126,10 @@ export function IntegrationRow({ integration }: { integration: IntegrationView }
   return <ConfigurableRow integration={integration} />;
 }
 
-/** Statut, droits, jeton (écriture seule), test et révocation. */
+/** Statut, droits, jeton (écriture seule) ou connexion OAuth, test et révocation. */
 function ConfigurableRow({ integration }: { integration: IntegrationView }) {
   const { connector } = integration;
+  const oauth = integration.auth === "oauth";
   const credentials = useSetCredentials();
   const revoke = useRevokeCredentials();
   const test = useTestIntegration();
@@ -136,6 +141,8 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
   const tokenId = `token-${connector}`;
   const tokenLabels = Object.fromEntries(integration.tokens.map((t) => [t.name, t.label]));
   const single = integration.tokens.length === 1 ? integration.tokens[0] : undefined;
+  // Les verdicts d'un test précédent ne valent plus après le retrait du jeton.
+  const disconnect = () => revoke.mutate(connector, { onSuccess: () => test.reset() });
 
   return (
     <li className="flex flex-col gap-3 rounded-xl border p-4">
@@ -144,7 +151,9 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
         <h3 className="text-sm font-medium capitalize">{connector}</h3>
         <StatusBadge integration={integration} />
         {integration.configured ? (
-          <span className="text-sm text-muted-foreground">Jeton enregistré</span>
+          <span className="text-sm text-muted-foreground">
+            {oauth ? "Compte connecté" : "Jeton enregistré"}
+          </span>
         ) : null}
         <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
           {integration.help ? (
@@ -157,10 +166,12 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
               Comment configurer ?<span className="sr-only"> {connector}</span>
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" onClick={() => setOpen((o) => !o)}>
-            {integration.configured ? "Remplacer le jeton" : "Configurer"}
-            <span className="sr-only"> {connector}</span>
-          </Button>
+          {oauth ? null : (
+            <Button variant="outline" size="sm" onClick={() => setOpen((o) => !o)}>
+              {integration.configured ? "Remplacer le jeton" : "Configurer"}
+              <span className="sr-only"> {connector}</span>
+            </Button>
+          )}
           {integration.configured ? (
             <>
               <Button
@@ -176,16 +187,27 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
                 variant="outline"
                 size="sm"
                 onClick={() =>
-                  setConfirmation({
-                    title: `Révoquer le jeton ${connector} ?`,
-                    description:
-                      "Foreman ne pourra plus utiliser ce connecteur tant qu'un nouveau jeton n'est pas enregistré.",
-                    confirmLabel: "Révoquer",
-                    run: () => revoke.mutate(connector),
-                  })
+                  setConfirmation(
+                    oauth
+                      ? {
+                          title: `Déconnecter ${connector} ?`,
+                          description:
+                            "Foreman ne pourra plus utiliser ce connecteur tant qu'il n'est pas reconnecté. L'application OAuth enregistrée est conservée.",
+                          confirmLabel: "Déconnecter",
+                          run: disconnect,
+                        }
+                      : {
+                          title: `Révoquer le jeton ${connector} ?`,
+                          description:
+                            "Foreman ne pourra plus utiliser ce connecteur tant qu'un nouveau jeton n'est pas enregistré.",
+                          confirmLabel: "Révoquer",
+                          run: disconnect,
+                        },
+                  )
                 }
               >
-                Révoquer<span className="sr-only"> {connector}</span>
+                {oauth ? "Déconnecter" : "Révoquer"}
+                <span className="sr-only"> {connector}</span>
               </Button>
             </>
           ) : null}
@@ -199,7 +221,14 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
         />
       </div>
       {helpOpen ? <IntegrationHelp integration={integration} /> : null}
-      {open ? (
+      {oauth && integration.oauth ? (
+        <OAuthConnection
+          connector={connector}
+          oauth={integration.oauth}
+          reconnect={integration.configured || integration.status === "reauth_required"}
+        />
+      ) : null}
+      {open && !oauth ? (
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {

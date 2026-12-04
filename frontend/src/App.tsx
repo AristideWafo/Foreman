@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Route, Routes, useNavigate, useParams } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { setUnauthorizedHandler } from "./api/client";
 import { InvitePage } from "./features/auth/InvitePage";
 import { LoginPage } from "./features/auth/LoginPage";
@@ -30,11 +30,15 @@ function NotFoundPage() {
 
 export function App() {
   const navigate = useNavigate();
-  // Tout 401 renvoie vers la connexion.
+  const { pathname, search } = useLocation();
+  // Tout 401 renvoie vers la connexion, en retenant la page (et ses paramètres) pour y revenir.
   useEffect(() => {
-    setUnauthorizedHandler(() => void navigate("/login", { replace: true }));
+    setUnauthorizedHandler(() => {
+      if (pathname === "/login") return;
+      void navigate("/login", { replace: true, state: { from: pathname + search } });
+    });
     return () => setUnauthorizedHandler(null);
-  }, [navigate]);
+  }, [navigate, pathname, search]);
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />

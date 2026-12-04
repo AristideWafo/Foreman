@@ -9,12 +9,14 @@ from uuid import uuid4
 
 import pytest
 
+from foreman.bootstrap.provider import agent_loop
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import ProposePlanArguments, TurnRequest, TurnService
-from foreman.infra.file_catalog import catalog_dir_from_env
+from foreman.infra.file_catalog import catalog_dir_from_env, load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
-from foreman.infra.replay_provider import RecordingInvalid, RecordingNotFound, ReplayProvider
-from support import NoReads, make_planner, user
+from foreman.integrations.anthropic.wire import to_wire
+from foreman.integrations.strands.replay import RecordingInvalid, RecordingNotFound, ReplayModel
+from support import NoReads, make_planner, model_reply, recorded_reply
 
 
 def sha(text: str) -> str:
@@ -27,12 +29,16 @@ def write_recording(tmp_path: Path, exchanges: str, version: str = "1") -> Path:
     return path
 
 
+def replay(*recordings: Path, base: Path | None = None) -> ReplayModel:
+    return ReplayModel(*recordings, to_wire=to_wire, base=base)
+
+
 def exchange(when: str, text: str) -> str:
     return f"  - when: {{{when}}}\n    reply: {{text: {json.dumps(text)}}}\n"
 
 
 async def test_the_default_entry_replays_the_s01_plan() -> None:
-    reply = await ReplayProvider.from_dir(catalog_dir_from_env()).complete(user("Crée Safe Eat"))
+    reply = await recorded_reply("Crée Safe Eat")
     assert [c.name for c in reply.tool_calls] == ["propose_plan"]
     plan = ProposePlanArguments.model_validate(reply.tool_calls[0].arguments)
     assert [
@@ -56,14 +62,14 @@ async def test_the_default_entry_replays_the_s01_plan() -> None:
 
 
 async def test_replay_is_deterministic_and_stateless() -> None:
-    provider = ReplayProvider.from_dir(catalog_dir_from_env())
-    first = await provider.complete(user("a"))
-    second = await provider.complete(user("autre message", "b"))
+    model = ReplayModel.from_dir(catalog_dir_from_env(), to_wire=to_wire)
+    first = await model_reply(model, "a")
+    second = await model_reply(model, "autre message", "b")
     assert first == second
     pristine = copy.deepcopy(second)
     first.tool_calls[0].arguments["steps"][0]["tool"] = "pirate"  # type: ignore[index]
     # Un appelant ne peut pas altérer les réponses suivantes.
-    assert (await provider.complete(user("a"))) == pristine
+    assert (await model_reply(model, "a")) == pristine
 
 
 async def test_the_reply_is_chosen_on_the_sha256_of_the_last_message_only(tmp_path: Path) -> None:
@@ -72,19 +78,19 @@ async def test_the_reply_is_chosen_on_the_sha256_of_the_last_message_only(tmp_pa
         exchange(f"last_user_sha256: {sha('bonjour')}", "salut")
         + exchange(f"last_user_sha256: {sha('merci')}", "de rien"),
     )
-    provider = ReplayProvider(path)
-    assert (await provider.complete(user("merci", "bonjour"))).text == "salut"
-    assert (await provider.complete(user("bonjour", "merci"))).text == "de rien"
+    model = replay(path)
+    assert (await model_reply(model, "merci", "bonjour")).text == "salut"
+    assert (await model_reply(model, "bonjour", "merci")).text == "de rien"
 
 
 async def test_no_regex_and_no_near_match_selects_an_entry(tmp_path: Path) -> None:
     path = write_recording(tmp_path, exchange(f"last_user_sha256: {sha('bonjour')}", "salut"))
-    provider = ReplayProvider(path)
+    model = replay(path)
     for message in ("Bonjour", "bonjour ", "bon.*", ".*", ""):
         with pytest.raises(RecordingNotFound):
-            await provider.complete(user(message))
+            await model_reply(model, message)
     with pytest.raises(RecordingNotFound):
-        await provider.complete(user())
+        await model_reply(model)
 
 
 async def test_a_specific_entry_wins_over_the_default(tmp_path: Path) -> None:
@@ -93,19 +99,18 @@ async def test_a_specific_entry_wins_over_the_default(tmp_path: Path) -> None:
         exchange("default: true", "par défaut")
         + exchange(f"last_user_sha256: {sha('x')}", "précis"),
     )
-    provider = ReplayProvider(path)
-    assert (await provider.complete(user("x"))).text == "précis"
-    assert (await provider.complete(user("y"))).text == "par défaut"
+    model = replay(path)
+    assert (await model_reply(model, "x")).text == "précis"
+    assert (await model_reply(model, "y")).text == "par défaut"
 
 
 async def test_a_missing_recording_is_a_typed_error_that_never_reaches_the_events(
     tmp_path: Path,
 ) -> None:
-    provider = ReplayProvider(
-        write_recording(tmp_path, exchange(f"last_user_sha256: {sha('connu')}", "ok"))
-    )
+    model = replay(write_recording(tmp_path, exchange(f"last_user_sha256: {sha('connu')}", "ok")))
     log = InMemoryEventLog()
-    service = TurnService(provider, log, make_planner(), InMemoryProjectStore(), NoReads())
+    loop = agent_loop(model, load_catalog(environment="staging"))
+    service = TurnService(loop, log, make_planner(), InMemoryProjectStore(), NoReads())
     project_id = uuid4()
     request = TurnRequest(user_id=DEV_USER_ID, project_id=project_id, message="inconnu-secret-xyz")
     await service.run(request, service.begin(project_id))
@@ -153,12 +158,12 @@ def test_an_invalid_recording_stops_the_startup(tmp_path: Path, content: str) ->
     path = tmp_path / "rec.yaml"
     path.write_text(content, encoding="utf-8")
     with pytest.raises(RecordingInvalid):
-        ReplayProvider(path)
+        replay(path)
 
 
 def test_an_absent_recording_file_stops_the_startup(tmp_path: Path) -> None:
     with pytest.raises(RecordingInvalid):
-        ReplayProvider(tmp_path / "absent.yaml")
+        replay(tmp_path / "absent.yaml")
 
 
 async def test_an_entry_with_default_false_is_selected_by_its_hash(tmp_path: Path) -> None:
@@ -167,8 +172,8 @@ async def test_an_entry_with_default_false_is_selected_by_its_hash(tmp_path: Pat
         exchange(f"last_user_sha256: {sha('x')}, default: false", "précis")
         + exchange("default: true", "par défaut"),
     )
-    provider = ReplayProvider(path)
-    assert (await provider.complete(user("x"))).text == "précis"
+    model = replay(path)
+    assert (await model_reply(model, "x")).text == "précis"
 
 
 def test_a_symlinked_or_foreign_recording_is_refused(tmp_path: Path) -> None:
@@ -176,11 +181,11 @@ def test_a_symlinked_or_foreign_recording_is_refused(tmp_path: Path) -> None:
     link = tmp_path / "link.yaml"
     link.symlink_to(real)
     with pytest.raises(RecordingInvalid):
-        ReplayProvider(link)
+        replay(link)
     outside = tmp_path / "outside"
     outside.mkdir()
     with pytest.raises(RecordingInvalid):
-        ReplayProvider(real, base=outside)
+        replay(real, base=outside)
 
 
 def test_an_invalid_recording_never_leaks_its_content(tmp_path: Path) -> None:
@@ -188,5 +193,5 @@ def test_an_invalid_recording_never_leaks_its_content(tmp_path: Path) -> None:
     path = tmp_path / "rec.yaml"
     path.write_text(f"version: {secret}\nexchanges: []\n", encoding="utf-8")
     with pytest.raises(RecordingInvalid) as excinfo:
-        ReplayProvider(path)
+        replay(path)
     assert secret not in "".join(traceback.format_exception(excinfo.value))
