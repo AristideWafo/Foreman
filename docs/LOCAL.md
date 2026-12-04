@@ -34,6 +34,17 @@ Ouvrir http://localhost:8000.
         uv run --env-file ../.env.local foreman admin create --email vous@exemple.com
         uv run --env-file ../.env.local uvicorn foreman.surfaces.web.app:create_app --factory --port 8000
 
+### GitLab (OAuth)
+
+Enregistrer sur gitlab.com une application propre au poste (scope `api` seul) avec la Redirect URI
+`http://localhost:8000/api/admin/integrations/gitlab/oauth/callback` (acceptation de `http://localhost` par
+gitlab.com : non vérifiée). Détail : [integrations/gitlab.md](integrations/gitlab.md).
+
+- `FOREMAN_PUBLIC_URL=http://localhost:8000` et `FOREMAN_COOKIE_SECURE=0`, comme ci-dessus.
+- Ouvrir Foreman sur `http://localhost:8000`, pas `127.0.0.1` ni le port de Vite : le cookie de session et la page de
+  retour dépendent de cet hôte.
+- Mode `session` obligatoire (donc la base) : le mode démo n'a pas de connexion OAuth.
+
 **Sauvegarder `master.key`** : sans elle, les jetons enregistrés sont illisibles. `FOREMAN_COOKIE_SECURE=0` est
 réservé au poste local.
 

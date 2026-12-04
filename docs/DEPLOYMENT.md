@@ -330,8 +330,17 @@ PR #300 à #305 (ticket #299). Détail fonctionnel : `docs/integrations/gitlab.m
 
 **Ordre de fusion** : cascade #300 (base `prod`), puis #301 et #305 **ensemble** (sans repli vers le faux, GitLab
 réel complet d'un coup), puis #302, #303, #304, chacune après la fusion de sa base. **Tant que la PR #305
-(écritures réelles) n'est pas fusionnée, les écritures réelles ne fonctionnent pas.** Déployer avec le jeton read
-**et** le jeton write déjà présents : sans jeton, les outils GitLab échouent (`PermissionMissing`).
+(écritures réelles) n'est pas fusionnée, les écritures réelles ne fonctionnent pas.** Sans connexion OAuth (voir
+ci-dessous), les outils GitLab échouent (`PermissionMissing`).
+
+### Passage à OAuth (migration `0009`)
+
+1. **`pg_dump` avant** : `0009` supprime les anciens jetons GitLab et passe le connecteur à `reauth_required`. Le
+   retour arrière (dump, ou `downgrade`) ne restaure pas la connexion : les anciens jetons seraient à ressaisir.
+2. Ne publier aucune version contenant `0009` sans les routes OAuth et l'écran (#336), ni avant un essai réel
+   (connexion, rafraîchissement, révocation).
+3. `FOREMAN_PUBLIC_URL=https://<domaine>` dans `.env` : l'URI de redirection en est déduite.
+4. Enregistrer l'application OAuth (`docs/integrations/gitlab.md`), puis connecter GitLab juste après le déploiement.
 
 **Plans en attente** : la PR #302 change `budgets.per_turn` de `catalog/policy/matrix.yaml`, donc `policy_sha256` ;
 les plans en attente d'approbation sont invalidés au déploiement. Prévenir les admins.
@@ -339,15 +348,15 @@ les plans en attente d'approbation sont invalidés au déploiement. Prévenir le
 Vérifications :
 
 1. `https://<domaine>/healthz` répond `persistence: postgres`.
-2. Admin > Intégrations : les deux jetons GitLab (lecture `read_api`, écriture `api`) sont présents, puis cliquer
-   **Tester**. Le jeton lecture doit avoir `read_api`, le jeton écriture `api`, aucun droit en trop.
+2. Admin > Intégrations : GitLab est connecté, puis cliquer **Tester** : scope `api`, aucun droit en trop.
    **Attention** : un état mémorisé avec les anciens scopes `simulated.*` est obsolète ; cliquer Tester pour le
    rafraîchir.
 3. Le modèle Anthropic est choisi dans la même page.
 4. Scénario d'essai : poser des questions de lecture (groupes, projets, un fichier) ; puis demander une création,
    vérifier la carte de plan (groupe parent), approuver avec un admin, constater le groupe créé (description
    `managed-by=foreman`).
-5. Aucun jeton dans les logs : `docker logs <app> | grep -c glpat` doit afficher `0`.
+5. Aucun secret dans les journaux : `docker logs <app> 2>&1 | grep -cE 'access_token|refresh_token|client_secret|Bearer '`
+   doit afficher `0` (le `code` de l'URL de retour y figure, c'est attendu).
 6. Audit des appels GitLab :
 
    ```sql
