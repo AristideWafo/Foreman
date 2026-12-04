@@ -53,7 +53,8 @@ class ConnectorStore(Protocol):
         rights: tuple[RightVerdict, ...],
         actor: UUID,
     ) -> None:
-        """Enregistre le résultat d'une sonde (statut, droits vérifiés, date) + audit `.test`."""
+        """Enregistre le résultat d'une sonde (statut, droits vérifiés, date) + audit `.test`.
+        `reauth_required` n'est remplacé que par `ok`."""
         ...
 
     async def save_change(
@@ -64,8 +65,9 @@ class ConnectorStore(Protocol):
         secret_refs: Mapping[str, str | None],
         actor: UUID,
     ) -> None:
-        """Pose ou retire des références de jetons (`credential.set` : statut `incomplete`, droits
-        effacés ; `credential.revoke` : `revoked`) + audit. `model.set` n'altère que l'audit."""
+        """Pose ou retire des références de jetons (`credential.set`, `oauth.connect` : statut
+        `incomplete`, droits effacés ; `credential.revoke`, `oauth.disconnect` : `revoked`) + audit.
+        `model.set` n'altère que l'audit."""
         ...
 
     async def mark_reauth(self, connector: str) -> None:

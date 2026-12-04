@@ -81,6 +81,11 @@ def _step_resources(
 
 
 _CAUSES = {
+    "permission_missing": (
+        "Le connecteur a perdu ses droits (reconnexion requise ou droit manquant). "
+        "Un administrateur doit le reconnecter dans Administration > Intégrations, "
+        "puis relancez le plan."
+    ),
     "scope_violation": (
         "Cette ressource appartient à un autre projet ou sort du périmètre autorisé. "
         "Changez le nom du projet ou contactez un administrateur."

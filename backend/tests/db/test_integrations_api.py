@@ -39,7 +39,7 @@ async def test_org_admin_only_and_csrf(world: World) -> None:  # noqa: F811
     for method, path, body in (r for r in ROUTES if r[0] != "GET"):  # non sûres sans jeton CSRF
         response = await no_csrf.request(method, "/api/admin" + path, json=body)
         assert (response.status_code, response.json()) == (403, FORBIDDEN)
-    assert not await world.state.secrets.exists("connector.gitlab.read")
+    assert not await world.state.secrets.exists("connector.gitlab.main")
 
 
 async def test_set_test_configured_never_leaks_token(world: World) -> None:  # noqa: F811
@@ -61,19 +61,21 @@ async def test_set_test_configured_never_leaks_token(world: World) -> None:  # n
     assert {m["id"] for m in first["anthropic"]["llm"]["models"]} >= {"claude-haiku-5-5"}
 
     assert (await call("PUT", "/anthropic/model", {"model": "gpt-4"})).status_code == 422
-    assert (await call("PUT", "/gitlab/credentials", {"token": "a b"})).status_code == 422
-    for name in ("read", "write"):
-        body = {"token": SECRET, "name": name}
-        assert (await call("PUT", "/gitlab/credentials", body)).status_code == 204
-    after_set = (await listing())["gitlab"]
+    assert (await call("PUT", "/anthropic/credentials", {"token": "a b"})).status_code == 422
+    # Connecteur OAuth : aucun jeton ne se saisit à la main.
+    refused = await call("PUT", "/gitlab/credentials", {"token": SECRET, "name": "main"})
+    assert (refused.status_code, first["gitlab"]["auth"]) == (404, "oauth")
+    assert not await world.state.secrets.exists("connector.gitlab.main")
+    assert (await call("PUT", "/anthropic/credentials", {"token": SECRET})).status_code == 204
+    after_set = (await listing())["anthropic"]
     assert (after_set["configured"], after_set["status"]) == (True, "incomplete")
 
     tested = await call("POST", "/gitlab/test")
     assert (tested.status_code, tested.json()["status"]) == (200, "ok")
     final = (await listing())["gitlab"]
     assert final["status"] == "ok" and final["last_probe_at"]
-    assert (await call("DELETE", "/gitlab/credentials")).status_code == 204
-    assert not await world.state.secrets.exists("connector.gitlab.read")
+    assert (await call("DELETE", "/anthropic/credentials")).status_code == 204
+    assert (await listing())["anthropic"]["configured"] is False
 
     engine = make_engine(world.url)
     async with engine.connect() as conn:
@@ -120,6 +122,12 @@ async def test_mark_reauth_changes_status_and_audits_as_system(blank_database_ur
         await store.save_change("gitlab", {}, "oauth.connect", {}, uuid4())
         await store.mark_reauth("gitlab")
         assert (await store.states())["gitlab"].status == "reauth_required"
+        # Une sonde en échec ne masque pas la reconnexion à faire ; reconnecter la lève.
+        await store.save_probe("gitlab", {}, "incomplete", (), uuid4())
+        assert (await store.states())["gitlab"].status == "reauth_required"
+        await store.save_change("gitlab", {}, "oauth.connect", {}, uuid4())
+        assert (await store.states())["gitlab"].status == "incomplete"
+        await store.mark_reauth("gitlab")
         audit = t.audit_events.c
         async with engine.connect() as conn:
             row = (

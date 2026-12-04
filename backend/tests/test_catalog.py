@@ -876,9 +876,9 @@ def test_gitlab_help_is_declared_with_explicit_labels() -> None:
     assert gitlab.help is not None and gitlab.help.steps and gitlab.help.sources
     assert gitlab.help.url is not None and gitlab.help.url.startswith("https://gitlab.com/")
     assert {n: [p.name for p in t.permissions] for n, t in gitlab.tokens.items()} == {
-        "read": ["read_api"],
-        "write": ["api"],
+        "main": ["api"],
     }
+    assert gitlab.auth == "oauth" and gitlab.oauth is not None and gitlab.oauth.scopes == ["api"]
     assert all(t.label not in {n, "read", "write"} for n, t in gitlab.tokens.items())
 
 

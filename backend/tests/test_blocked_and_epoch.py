@@ -138,6 +138,17 @@ async def test_the_blocked_cause_comes_from_the_latest_refusal_of_the_step() -> 
     )
 
     assert "autre projet" in await _blocked_summary(stores, execution)
+    await stores.audit.append(
+        AuditEntry(
+            actor_kind="system",
+            project_id=project,
+            execution_id=blocked,
+            step_seq=2,
+            decision="error",
+            result_redacted={"code": "permission_missing"},
+        )
+    )
+    assert "doit le reconnecter" in await _blocked_summary(stores, execution)
 
 
 async def test_a_restarted_fake_does_not_replay_a_stale_step_result() -> None:

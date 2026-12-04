@@ -55,7 +55,7 @@ async def test_missing_right_stops_the_turn_on_a_permission_card(error: Exceptio
         "code": "permission_missing",
     }
     card = events[3]["data"]
-    assert (card["kind"], card["token"], card["scopes"]) == ("permission", "read", ["read_api"])
+    assert (card["kind"], card["token"], card["scopes"]) == ("permission", "main", ["api"])
     assert events[4]["data"] == {"status": "completed"}
     assert provider.calls == 1
     service.begin(project_id)  # le verrou est relâché

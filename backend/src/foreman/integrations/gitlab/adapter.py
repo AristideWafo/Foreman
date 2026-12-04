@@ -23,7 +23,7 @@ from foreman.core.ports import (
     PermissionMissing,
     ProbeOutcome,
 )
-from foreman.integrations.gitlab.client import GitLabClient, gitlab_error
+from foreman.integrations.gitlab.client import TOKEN_NAME, GitLabClient, gitlab_error
 
 PER_PAGE: Final = 10  # la gateway borne une sortie à 4 Kio
 MAX_PAGE: Final = 10
@@ -49,10 +49,9 @@ _FORBIDDEN_FILES: Final = (
     "*.tfvars",
 )
 _STATES: Final = ("opened", "closed", "merged", "all")
-_PLACEHOLDER: Final = re.compile(r"\{user_id\}")
 MARKING: Final = "managed-by=foreman"
 OWNER: Final = 50  # GitLab : 50 = Owner (40 = Maintainer)
-_PAT_SELF: Final = "/personal_access_tokens/self"
+_TOKEN_INFO: Final = "GET /oauth/token/info"  # noqa: S105 - un chemin, pas une valeur
 _GROUP_PATH: Final = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
 _PROJECT_PATH: Final = re.compile(r"[a-z0-9][a-z0-9-]{1,60}")
 
@@ -166,7 +165,7 @@ def _forbidden(path: str) -> bool:
 
 
 class RealGitLab:
-    """`ToolAdapter` + `ConnectorProber` sur gitlab.com. Jeton relu à chaque appel."""
+    """`ToolAdapter` + `ConnectorProber` sur gitlab.com. Jeton demandé à chaque appel."""
 
     def __init__(self, client: GitLabClient) -> None:
         self._client = client
@@ -230,28 +229,24 @@ class RealGitLab:
         raise gitlab_error("unsupported")
 
     async def _owner_check(self, parent_id: int) -> None:
-        """Le jeton `write` doit être Owner du parent, vérifié À L'APPEL (pas de racine fixe)."""
-        me, _ = await self._client.get(_PAT_SELF, tokens=("write",))
-        user_id = _obj(me).get("user_id")
+        """Le compte connecté doit être Owner du parent, vérifié À L'APPEL (pas de racine fixe)."""
+        me, _ = await self._client.get("/user")
+        user_id = _obj(me).get("id")
         if type(user_id) is not int:
             raise gitlab_error("bad_response")
         try:
-            data, _ = await self._client.get(
-                f"/groups/{parent_id}/members/all/{user_id}", tokens=("write",)
-            )
+            data, _ = await self._client.get(f"/groups/{parent_id}/members/all/{user_id}")
         except AdapterError as exc:
             if exc.diagnostic is not None and exc.diagnostic.code == "not_found":
-                raise PermissionMissing("gitlab", "write") from None  # parent ou membre inconnu
+                raise PermissionMissing("gitlab", TOKEN_NAME) from None  # parent ou membre inconnu
             raise
         level = _obj(data).get("access_level")
         if type(level) is not int or level < OWNER:
-            raise PermissionMissing("gitlab", "write")
+            raise PermissionMissing("gitlab", TOKEN_NAME)
 
     async def _find(self, kind: str, full_path: str) -> Obj | None:
         try:
-            data, _ = await self._client.get(
-                f"/{kind}/{quote(full_path, safe='')}", tokens=("write",)
-            )
+            data, _ = await self._client.get(f"/{kind}/{quote(full_path, safe='')}")
         except AdapterError as exc:
             if exc.diagnostic is not None and exc.diagnostic.code == "not_found":
                 return None
@@ -271,7 +266,7 @@ class RealGitLab:
             raise AdapterError("paramètre invalide")
         async with self._write_lock:
             await self._owner_check(parent_id)
-            parent_raw, _ = await self._client.get(f"/groups/{parent_id}", tokens=("write",))
+            parent_raw, _ = await self._client.get(f"/groups/{parent_id}")
             parent_path = _obj(parent_raw).get("full_path")
             if not isinstance(parent_path, str) or not parent_path:
                 raise gitlab_error("bad_response")
@@ -391,34 +386,25 @@ class RealGitLab:
         )
 
     async def probe(self, token: str, name: str, call: str) -> ProbeOutcome:
-        """Scopes lus sur `personal_access_tokens/self`, puis l'appel déclaré (GET seul)."""
-        tokens = (token,)
+        """`token/info` : scopes et validité du jeton ; sinon l'appel déclaré (GET seul)."""
+        if token != TOKEN_NAME or not call.startswith("GET "):
+            raise gitlab_error("unsupported")
         try:
-            raw, _ = await self._client.get("/personal_access_tokens/self", tokens=tokens)
+            if call == _TOKEN_INFO:
+                info = _obj(await self._client.token_info())
+                scopes = info.get("scope")
+                found = (
+                    frozenset(s for s in scopes if isinstance(s, str))
+                    if isinstance(scopes, list)
+                    else frozenset()
+                )
+                return ProbeOutcome(ok=True, scopes=found, observed={"usable": int("api" in found)})
+            url = urlsplit(call.removeprefix("GET "))
+            await self._client.get(url.path, dict(parse_qsl(url.query)))
         except PermissionMissing:
             return ProbeOutcome(ok=False)
-        me = _obj(raw)
-        scopes = me.get("scopes")
-        found = (
-            frozenset(s for s in scopes if isinstance(s, str))
-            if isinstance(scopes, list)
-            else frozenset()
-        )
-        target = _PLACEHOLDER.sub(str(me.get("user_id")), call.removeprefix("GET "))
-        if not call.startswith("GET ") or "None" in target:
-            raise gitlab_error("unsupported")
-        if target == _PAT_SELF:  # sonde de validité du jeton : déjà lu, rien d'autre à appeler
-            usable = me.get("active") is True and "api" in found and me.get("revoked") is not True
-            return ProbeOutcome(ok=True, scopes=found, observed={"usable": int(usable)})
-        url = urlsplit(target)
-        try:
-            data, _ = await self._client.get(url.path, dict(parse_qsl(url.query)), tokens=tokens)
-        except PermissionMissing:
-            return ProbeOutcome(ok=False, scopes=found)
         except AdapterError as exc:
             if exc.diagnostic is not None and exc.diagnostic.code == "not_found":
-                return ProbeOutcome(ok=False, scopes=found)  # pas membre du groupe
+                return ProbeOutcome(ok=False)
             raise
-        level = data.get("access_level") if isinstance(data, dict) else None
-        observed = {"access_level": level} if type(level) is int else None
-        return ProbeOutcome(ok=True, scopes=found, observed=observed)
+        return ProbeOutcome(ok=True)

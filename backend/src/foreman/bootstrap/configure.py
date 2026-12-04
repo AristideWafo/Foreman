@@ -2,12 +2,13 @@
 
 import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from foreman.bootstrap.adapters import build_gateway
+from foreman.bootstrap.adapters import build_gateway, build_oauth
 from foreman.bootstrap.database import DatabaseLifecycle, Lifecycle, NoLifecycle
 from foreman.bootstrap.provider import choose_provider
 from foreman.bootstrap.secrets import SecretsLifecycle
@@ -34,6 +35,7 @@ from foreman.core.connector_state import ConnectorStore
 from foreman.core.execution.engine import ExecutionEngine
 from foreman.core.gateway.port import Gateway
 from foreman.core.identity import ROLES, Member
+from foreman.core.oauth import OAuthConnector
 from foreman.core.planning import Planner
 from foreman.core.ports import EventLog, MemberStore, ProjectStore, RawLogStore
 from foreman.core.secrets import SecretStore
@@ -133,6 +135,7 @@ class App:
     )
     key_file: KeyFile | None = None  # PostgreSQL seulement (rotation par la CLI)
     connectors: ConnectorStore | None = None  # PostgreSQL seulement (API d'intégrations)
+    oauth: Mapping[str, OAuthConnector] = field(default_factory=dict)  # par connecteur OAuth
 
 
 def invitation_link(token: str) -> str:
@@ -204,6 +207,12 @@ def configure(profile: Profile) -> App:
     )
     raw_logs = InMemoryRawLogStore()
     # 4. Services du cœur
+    oauth = build_oauth(
+        catalog,
+        secrets,
+        public_url=os.environ.get(ENV_PUBLIC_URL, DEFAULT_PUBLIC_URL),
+        connector_store=connectors,
+    )
     gateway = build_gateway(
         catalog,
         stores,
@@ -212,6 +221,7 @@ def configure(profile: Profile) -> App:
         durable_registry=persistence == "postgres",
         connector_store=connectors,
         force_fake=profile is Profile.EVAL,
+        oauth=oauth,
     )
     return App(
         profile=profile,
@@ -236,6 +246,7 @@ def configure(profile: Profile) -> App:
         secrets=secrets,
         key_file=key_file,
         connectors=connectors,
+        oauth=oauth,
         cookie_secure=os.environ.get(ENV_COOKIE_SECURE, "1") != "0",
         catalog=catalog,
         gateway=gateway,

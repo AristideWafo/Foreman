@@ -59,6 +59,13 @@ class PostgresConnectorStore:
         verified = {
             "rights": [{"token": r.token, "right": r.right, "verdict": r.verdict} for r in rights]
         }
+        # Seule une sonde réussie ou une reconnexion lève `reauth_required` : une sonde en échec
+        # (dont celle qui vient de découvrir l'autorisation morte) ne l'écrase pas.
+        keep: dict[str, Any] = {}
+        if status != "ok":
+            keep["status"] = sa.case(
+                (_C.c.status == "reauth_required", "reauth_required"), else_=status
+            )
         await self._write(
             connector,
             declared,
@@ -66,6 +73,7 @@ class PostgresConnectorStore:
             "credential.test",
             {"statut": status},
             {"status": status, "verified_scopes": verified, "last_probe_at": datetime.now(UTC)},
+            on_update=keep,
         )
 
     async def save_change(
@@ -77,9 +85,12 @@ class PostgresConnectorStore:
         actor: UUID,
     ) -> None:
         values: dict[str, Any] = {_column(k): v for k, v in secret_refs.items()}
-        if action == "credential.set":  # nouveau jeton : droits à re-prouver par une sonde
+        if action in (
+            "credential.set",
+            "oauth.connect",
+        ):  # nouveau jeton : droits à re-prouver par une sonde
             values |= {"status": "incomplete", "verified_scopes": {}, "last_probe_at": None}
-        elif action == "credential.revoke":
+        elif action in ("credential.revoke", "oauth.disconnect"):
             values |= {"status": "revoked", "verified_scopes": {}}
         await self._write(
             connector, declared, actor, action, {"jetons": sorted(secret_refs)}, values
@@ -107,10 +118,14 @@ class PostgresConnectorStore:
         action: str,
         detail: dict[str, Any],
         values: dict[str, Any],
+        *,
+        on_update: Mapping[str, Any] | None = None,  # remplace `values` si la ligne existe
     ) -> None:
         base = {"name": connector, "declared_scopes": dict(declared)}
         stmt = insert(_C).values(provider=connector, **base, **values)
-        stmt = stmt.on_conflict_do_update(index_elements=[_C.c.provider], set_={**base, **values})
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[_C.c.provider], set_={**base, **values, **(on_update or {})}
+        )
         try:
             async with self._engine.begin() as conn:
                 await conn.execute(stmt)

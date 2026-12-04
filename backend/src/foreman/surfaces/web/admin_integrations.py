@@ -202,6 +202,8 @@ def add_integration_routes(
         """Jeton en écriture seule. Remet le statut à `incomplete` : relancer la sonde."""
         org_only(scope)
         known(connector)
+        if connector != LLM and definitions()[connector].auth == "oauth":
+            raise ApiError(404, "not_found")  # aucun jeton saisi à la main : OAuth seul
         names = list(declared(connector))
         name = body.name or (names[0] if len(names) == 1 else None)
         value = body.token.get_secret_value()
