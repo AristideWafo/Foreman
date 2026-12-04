@@ -11,6 +11,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Final, Literal, get_args
+from urllib.parse import urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -41,6 +42,8 @@ Reversibility = Literal[
 ]
 ScopeKind = Literal["create", "update", "read"]
 Decision = Literal["allow", "allow_if"]
+Backend = Literal["rest", "mcp"]
+OUTPUT_TYPES: Final = frozenset({"string", "integer", "number", "boolean"})
 Purpose = Literal["resume", "rollback_own", "remediation"]
 SkillStatus = Literal["draft", "published"]
 
@@ -182,6 +185,19 @@ def schema_problems(schema: object, path: str = "input") -> list[str]:
     return problems
 
 
+def output_shape_ok(shape: object) -> bool:
+    """Forme abrégée de `output:` : un type, `{enum: [...]}`, `[forme]` ou `{champ: forme}`."""
+    if isinstance(shape, str):
+        return shape in OUTPUT_TYPES
+    if isinstance(shape, list):
+        return len(shape) == 1 and output_shape_ok(shape[0])
+    if not isinstance(shape, dict) or not shape:
+        return False
+    if set(shape) == {"enum"}:
+        return isinstance(shape["enum"], list)
+    return all(output_shape_ok(child) for child in shape.values())
+
+
 class Idempotency(_Strict):
     key: Annotated[str, Field(min_length=1, max_length=300)]
     strategy: Literal["lookup_then_create"] | None = None
@@ -262,6 +278,9 @@ class ToolDefinition(_Strict):
     tool_class: Annotated[ToolClass, Field(alias="class")]
     reversibility: Reversibility
     connector: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+    backend: Backend = "rest"
+    # Nom de l'outil sur le serveur MCP : choisi ici, jamais repris de `tools/list`.
+    mcp_tool: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.\-]{1,128}$")] | None = None
     input: dict[str, JsonValue]
     output: dict[str, JsonValue]
     idempotency: Idempotency | None = None
@@ -283,6 +302,7 @@ class ToolDefinition(_Strict):
         problems = self._input_problems()
         if problems:
             raise ValueError("; ".join(problems))
+        self._check_backend()
         properties = self.input.get("properties")
         names = set(properties) if isinstance(properties, dict) else set()
         self._check_class(names)
@@ -299,6 +319,17 @@ class ToolDefinition(_Strict):
         if self.idempotency is not None:
             self._check_key(self.idempotency.key, names)
         return self
+
+    def _check_backend(self) -> None:
+        if (self.backend == "mcp") != (self.mcp_tool is not None):
+            raise ValueError("mcp_tool est requis avec backend mcp, et seulement avec lui")
+        if self.backend != "mcp":
+            return
+        if self.tool_class != "read":
+            raise ValueError("aucune écriture via MCP : backend mcp exige class read")
+        # La gateway projette la sortie MCP sur `output:` : une forme inconnue écarterait tout.
+        if not output_shape_ok(self.output):
+            raise ValueError("output: forme non reconnue (obligatoire avec backend mcp)")
 
     def _check_class(self, names: set[str]) -> None:
         is_write = self.tool_class in ("write_registry", "write_foreign", "destructive")
@@ -454,6 +485,25 @@ class ProbeDefinition(_Strict):
         return value
 
 
+class McpDefinition(_Strict):
+    """Serveur MCP (HTTP streamable) d'un connecteur : URL, hôtes permis et authentification."""
+
+    url: str = Field(pattern=r"^https://\S+$", max_length=300)
+    allowed_hosts: list[Annotated[str, Field(pattern=r"^[a-z0-9.\-]{1,253}$")]] = Field(
+        min_length=1, max_length=10
+    )
+    auth: Literal["oauth", "api_token"]
+
+    @model_validator(mode="after")
+    def _url_is_allowed(self) -> "McpDefinition":
+        parts = urlsplit(self.url)
+        if parts.username is not None or parts.password is not None or parts.fragment:
+            raise ValueError("url: ni identifiants ni ancre")
+        if parts.hostname not in self.allowed_hosts:
+            raise ValueError("url: hôte absent de allowed_hosts")
+        return self
+
+
 class ConnectorDefinition(_Strict):
     """`integrations/<c>/connector.yaml` : le modèle déclaratif d'un connecteur."""
 
@@ -461,6 +511,7 @@ class ConnectorDefinition(_Strict):
     version: int = Field(ge=1)
     availability: Literal["available", "soon"] = "available"  # « soon » : simulé, non configurable
     help: ConnectorHelp | None = None
+    mcp: McpDefinition | None = None  # requis dès qu'un outil du connecteur est en `backend: mcp`
     tokens: dict[str, TokenDeclaration] = Field(min_length=1)
     tools_enabled_when: dict[str, list[str]] = Field(default_factory=dict)
     probes: list[ProbeDefinition] = Field(min_length=1, max_length=50)
@@ -745,4 +796,8 @@ def build_catalog(
         if unknown:
             raise CatalogError(f"connecteur {connector.connector} cite des outils inconnus")
         connector_map[connector.connector] = connector
+    for tool in tool_map.values():
+        declared = connector_map.get(tool.connector)
+        if tool.backend == "mcp" and (declared is None or declared.mcp is None):
+            raise CatalogError(f"outil {tool.tool} : backend mcp sans bloc mcp du connecteur")
     return Catalog(tool_map, skill_map, ref_map, policy, policy_sha256, connector_map)

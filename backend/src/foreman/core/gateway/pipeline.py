@@ -26,7 +26,7 @@ from uuid import UUID
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 
-from foreman.core.catalog import Catalog, ToolDefinition
+from foreman.core.catalog import Backend, Catalog, ToolDefinition
 from foreman.core.connector_state import ConnectorStore
 from foreman.core.events import DiagnosticCode, Requirement, ToolDiagnostic
 from foreman.core.gateway.budget import CallBudget
@@ -40,6 +40,7 @@ from foreman.core.gateway.redact import (
     filter_logs,
     json_size,
     mask_text,
+    project_output,
     redact_value,
     strip_paths,
     truncated_output,
@@ -227,10 +228,21 @@ class ToolGateway:
         clock: Callable[[], float] = time.monotonic,
         probers: Mapping[str, ConnectorProber] | None = None,
         connector_store: ConnectorStore | None = None,
+        mcp_adapters: Mapping[str, ToolAdapter] | None = None,
     ) -> None:
-        missing = {t.connector for t in catalog.tools.values()} - set(adapters)
+        # Un adaptateur par (backend, connecteur) : `adapters` sert le backend `rest`.
+        backends: dict[Backend, Mapping[str, ToolAdapter]] = {
+            "rest": adapters,
+            "mcp": mcp_adapters or {},
+        }
+        missing = {
+            f"{t.connector} ({t.backend})"
+            for t in catalog.tools.values()
+            if t.connector not in backends[t.backend]
+        }
         if missing:
             raise ValueError(f"connecteur sans adaptateur : {sorted(missing)}")
+        self._backends = backends
         self._catalog = catalog
         self._stores = stores
         self._adapters = adapters
@@ -307,7 +319,12 @@ class ToolGateway:
                 # Audit AVANT de rendre : s'il échoue, le contenu lu n'est pas rendu.
                 await self._stores.audit.append(
                     self._read_entry(
-                        call, tool, "executed", rule_id, started, {"bytes": json_size(output)}
+                        call,
+                        tool,
+                        "executed",
+                        rule_id,
+                        started,
+                        {"bytes": json_size(output), "backend": tool.backend},
                     )
                 )
                 return output
@@ -319,8 +336,11 @@ class ToolGateway:
         except Exception as exc:
             log.warning("gateway : exception inattendue en lecture (%s)", type(exc).__name__)
         code = denial or failure
+        result: dict[str, JsonValue] = {"code": code}
+        if denial is None and tool is not None:
+            result["backend"] = tool.backend
         entry = self._read_entry(
-            call, tool, "denied" if denial else "error", rule_id, started, {"code": code}
+            call, tool, "denied" if denial else "error", rule_id, started, result
         )
         try:
             await self._stores.audit.append(entry)
@@ -595,7 +615,7 @@ class ToolGateway:
     ) -> AdapterResult | _Failure:
         """Appelle l'adaptateur. Rend un code (jamais une exception) : le message d'origine ne
         survit pas."""
-        adapter = self._adapters[tool.connector]
+        adapter = self._backends[tool.backend][tool.connector]
         try:
             async with asyncio.timeout(tool.timeout_s):
                 epoch = getattr(adapter, "epoch", None)
@@ -641,8 +661,14 @@ class ToolGateway:
         )
 
     def _filtered(self, tool: ToolDefinition, raw: AdapterResult) -> dict[str, JsonValue]:
-        """Étape 9 : masquage, `strip_from_results` du connecteur, taille bornée."""
-        masked = redact_value(dict(raw.output), frozenset(tool.redact))
+        """Étape 9 : projection sur `output:` (MCP), masquage, `strip_from_results` du
+        connecteur, taille bornée."""
+        source = dict(raw.output)
+        if tool.backend == "mcp":  # un serveur MCP renvoie des charges complètes, non fiables
+            source, dropped = project_output(source, tool.output)
+            if dropped:
+                log.info("gateway : %d champ(s) hors schéma écarté(s) (%s)", dropped, tool.tool)
+        masked = redact_value(source, frozenset(tool.redact))
         connector = self._catalog.connectors.get(tool.connector)
         if connector is not None and isinstance(masked, dict):
             masked = strip_paths(masked, connector.strip_from_results)

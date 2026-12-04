@@ -1568,7 +1568,7 @@ async def test_read_returns_filtered_output_and_audits_without_content() -> None
     rows = await world.stores.audit.list_for_project(project)
     row = next(r for r in rows if r.decision == "executed")
     assert (row.actor_kind, row.rule_id) == ("user", "R1-lecture")
-    assert row.result_redacted is not None and set(row.result_redacted) == {"bytes"}
+    assert row.result_redacted is not None and set(row.result_redacted) == {"bytes", "backend"}
 
 
 @pytest.mark.asyncio

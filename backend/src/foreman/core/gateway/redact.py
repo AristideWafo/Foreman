@@ -294,6 +294,55 @@ def _strip(node: JsonValue, segments: list[str]) -> None:
         _strip(item, rest)
 
 
+_SCALARS: Final[Mapping[str, tuple[type, ...]]] = {
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "boolean": (bool,),
+}
+
+
+def project_output(
+    value: Mapping[str, JsonValue], shape: Mapping[str, JsonValue]
+) -> tuple[dict[str, JsonValue], int]:
+    """Ne garde de `value` que les champs déclarés par `output:` (`shape`), au type déclaré
+    (`null` admis). Rend aussi le nombre d'éléments écartés. Fermé par défaut : une forme
+    inconnue écarte la valeur."""
+    dropped = 0
+
+    def walk(node: JsonValue, expected: JsonValue) -> tuple[bool, JsonValue]:
+        nonlocal dropped
+        if node is None:
+            return True, None
+        if isinstance(expected, str):
+            kinds = _SCALARS.get(expected, ())
+            if isinstance(node, kinds) and (expected == "boolean" or not isinstance(node, bool)):
+                return True, node
+        elif isinstance(expected, list) and len(expected) == 1 and isinstance(node, list):
+            items = [walk(item, expected[0]) for item in node]
+            return True, [item for keep, item in items if keep]
+        elif isinstance(expected, dict):
+            choices = expected.get("enum")
+            if set(expected) == {"enum"} and isinstance(choices, list):
+                if node in choices:
+                    return True, node
+            elif isinstance(node, dict):
+                out: dict[str, JsonValue] = {}
+                for key, item in node.items():
+                    if key not in expected:
+                        dropped += 1
+                        continue
+                    keep, projected = walk(item, expected[key])
+                    if keep:
+                        out[key] = projected
+                return True, out
+        dropped += 1
+        return False, None
+
+    _, result = walk(dict(value), dict(shape))
+    return (result if isinstance(result, dict) else {}), dropped
+
+
 def json_size(value: Mapping[str, JsonValue]) -> int:
     return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 

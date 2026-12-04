@@ -23,6 +23,12 @@ Pour chaque intégration, dans cet ordre :
 - Pas de paramètre `mcp_servers` côté fournisseur LLM : l'appel MCP part de Foreman.
 - Les sorties MCP sont des données non fiables : masquage, aliasing et taille bornée.
 
+## Port d'exécution
+
+Le port `ToolAdapter` (`core/ports.py`) **est** le `ToolBackend` du plan : pas de second port. Un outil déclare
+`backend: rest | mcp` (et `mcp_tool` pour MCP) ; la gateway choisit l'adaptateur par connecteur et backend, et
+audite le backend de chaque lecture. Le catalogue refuse un outil MCP d'une autre classe que `read`.
+
 ## Conséquences
 
 - Le test `test_no_mcp_outside_the_gateway` est à adapter : `mcp` autorisé sous `infra/mcp` seulement.
