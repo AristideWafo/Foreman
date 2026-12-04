@@ -21,6 +21,8 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-edi
 
 # --- Image finale -----------------------------------------------------------
 FROM python:3.15-slim
+# Correctifs Debian publiés après l'image de base ; pip (et ses paquets embarqués) ne sert pas à l'exécution.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && python -m pip uninstall -y pip
 RUN useradd --system --uid 10001 --no-create-home foreman && install -d -o 10001 -m 0700 /var/lib/foreman/secrets
 WORKDIR /app
 COPY --from=backend /app/.venv /app/.venv
