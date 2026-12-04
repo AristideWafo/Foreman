@@ -38,8 +38,8 @@ modèle se choisit avec `foreman llm set-model --model claude-opus-5-5` (liste d
 
 Seules les lectures sont des outils Strands : écrits à la main, ils appellent `Gateway.read`. Une
 réponse qui demande autre chose arrête la boucle sans rien exécuter ; `propose_plan` et `ask_user`
-sont traités par le `TurnService`. Un refus ou un filtrage du modèle affiche un texte fixe et met le
-tour en échec. Les journaux de `strands` sont coupés.
+sont traités par le `TurnService`. Un refus ou un filtrage du modèle affiche un texte fixe et le
+tour se termine `completed`. Les journaux de `strands` sont coupés.
 
 ## Tool Gateway (`core/gateway`, `core/policy`)
 

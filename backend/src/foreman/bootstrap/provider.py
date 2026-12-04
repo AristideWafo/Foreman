@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import httpx2
+
 from foreman.core.catalog import Catalog, ToolDefinition
 from foreman.core.llm import LlmSettings
 from foreman.core.ports import AgentLoop, ToolCall
@@ -99,10 +101,16 @@ def agent_loop(source: ModelSource, catalog: Catalog) -> StrandsAgentLoop:
     )
 
 
+def anthropic_models(http_client: httpx2.AsyncClient | None = None) -> AnthropicModels:
+    """Fabrique réelle, avec le mode strict des outils déclarés tels dans `TOOLS`."""
+    strict = [t["name"] for t in TOOLS if t.get("strict")]
+    return AnthropicModels(strict_tools=strict, http_client=http_client)
+
+
 def strands_loop(
     settings: LlmSettings, catalog: Catalog, models: ModelFactory | None = None
 ) -> StrandsAgentLoop:
-    return agent_loop(ConfiguredModels(settings, models or AnthropicModels()), catalog)
+    return agent_loop(ConfiguredModels(settings, models or anthropic_models()), catalog)
 
 
 def replay_loop(catalog: Catalog, catalog_dir: Path) -> StrandsAgentLoop:

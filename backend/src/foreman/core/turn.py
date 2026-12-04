@@ -416,10 +416,10 @@ class TurnService:
             await self._stop(project_id, turn_id, meter, outcome.limit)
             return
         if outcome.refused:
-            # Refus ou filtrage : texte fixe (jamais celui du modèle), rien exécuté, tour en échec.
+            # Refus ou filtrage : texte fixe (jamais celui du modèle), rien exécuté.
             logger.warning("llm_refused project=%s turn=%s", project_id, turn_id)
             await self._emit(project_id, turn_id, MessageData(role="assistant", text=REFUSAL_TEXT))
-            await self._fail(project_id, turn_id, "internal_error")
+            await self._emit(project_id, turn_id, TurnStatusData(status="completed"))
             return
         if outcome.card is not None:
             # Droit manquant : on s'arrête sur une carte, le modèle n'est pas rappelé.

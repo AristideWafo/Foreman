@@ -10,14 +10,13 @@ masqué). Défauts du SDK coupés (spike `docs/spikes/strands-boucle.md`) : jour
 concurrence, console, fenêtre glissante, comptage de jetons. Aucune exception de Strands ou du SDK
 du modèle ne sort (elle citerait la requête) : elle devient `ProviderFailed`, sans cause.
 
-shortcut: Strands ne transmet pas `strict: true` des outils ; la validation par schéma du
-`TurnService` et de la gateway reste l'autorité.
+Strands ne transmet pas `strict: true` des outils : `_StrictAnthropicModel` le remet.
 """
 
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol, cast, get_args
@@ -77,6 +76,21 @@ class WireCodec(Protocol):
     def decode(self, wire_name: str, raw: Mapping[str, object]) -> ToolCall: ...
 
 
+class _StrictAnthropicModel(AnthropicModel):
+    """`AnthropicModel` qui remet `strict: true`, absent des `ToolSpec` de Strands."""
+
+    def __init__(self, strict_tools: frozenset[str], **config: Any) -> None:
+        super().__init__(**config)
+        self._strict_tools = strict_tools
+
+    def format_request(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        request = super().format_request(*args, **kwargs)
+        for tool in request["tools"]:
+            if tool["name"] in self._strict_tools:
+                tool["strict"] = True
+        return request
+
+
 class AnthropicModels:
     """Fabrique réelle : `AnthropicModel` de Strands, sur un client fermé après l'appel, sans
     réessai du SDK (chaque requête payante passe par le budget du tour)."""
@@ -84,10 +98,12 @@ class AnthropicModels:
     def __init__(
         self,
         *,
+        strict_tools: Collection[str],
         effort: str = DEFAULT_EFFORT,
         max_tokens: int = DEFAULT_MAX_TOKENS,
         http_client: httpx2.AsyncClient | None = None,
     ) -> None:
+        self._strict_tools = frozenset(strict_tools)
         self._effort = effort
         self._max_tokens = max_tokens
         self._http_client = http_client
@@ -98,7 +114,8 @@ class AnthropicModels:
             api_key=api_key, max_retries=0, http_client=self._http_client
         )
         try:
-            yield AnthropicModel(
+            yield _StrictAnthropicModel(
+                self._strict_tools,
                 client=client,
                 model_id=model_id,
                 max_tokens=self._max_tokens,
@@ -212,7 +229,7 @@ class _State:
     refused: bool = False
     card: PermissionCardData | None = None
     missing_tool: str | None = None
-    failure: Exception | None = None  # défaut inattendu d'une lecture : relevé après la boucle
+    failure: Exception | None = None  # défaut inattendu d'une lecture : traité après la boucle
     stopped: bool = False
     reads: int = 0  # appels de la ronde en cours
     failed: int = 0
@@ -423,9 +440,11 @@ class StrandsAgentLoop:
 
     async def run(self, turn: AgentTurn) -> AgentOutcome:
         state = _State(turn)
-        agent = self._agent(state)
         try:
-            await agent.invoke_async(None)
+            await self._agent(state).invoke_async(None)
+            if state.failure is not None:
+                raise state.failure
+            return self._outcome(state)
         except Exception as exc:
             cause: Exception = exc
             while isinstance(cause, EventLoopException):  # à partir du 2e appel au modèle
@@ -434,17 +453,19 @@ class StrandsAgentLoop:
                 return AgentOutcome(limit="duration")
             if isinstance(cause, TimeoutError | LlmNotConfigured | UnpricedModel | ProviderFailed):
                 raise cause from None
+            # Défaut inattendu : son message peut citer un contenu, seul le type est journalisé.
             log.warning("agent_loop_failed type=%s", type(cause).__name__)
             raise ProviderFailed from None
-        if state.failure is not None:
-            raise state.failure
+
+    @staticmethod
+    def _outcome(state: _State) -> AgentOutcome:
         if state.limit is not None:
             return AgentOutcome(limit=state.limit)
         if state.refused:
             return AgentOutcome(refused=True)
         if state.card is not None:
             return AgentOutcome(card=state.card)
-        restore = turn.aliases.restore
+        restore = state.turn.aliases.restore
         return AgentOutcome(
             text=str(restore(state.outcome.text)),
             tool_calls=tuple(

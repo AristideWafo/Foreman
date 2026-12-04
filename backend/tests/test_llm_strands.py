@@ -18,7 +18,7 @@ import pytest
 from pydantic import SecretStr
 from strands.models import Model
 
-from foreman.bootstrap.provider import strands_loop
+from foreman.bootstrap.provider import anthropic_models, strands_loop
 from foreman.core.llm import LLM_KEY_ID, LLM_KEY_KIND, LLM_MODEL_ID, LLM_MODEL_KIND
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import REFUSAL_TEXT, TurnRequest, TurnService
@@ -27,7 +27,7 @@ from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
 from foreman.infra.llm_settings import SecretLlmSettings
 from foreman.infra.secrets import InMemorySecretStore, Keyring
 from foreman.integrations.anthropic.models import model_prices
-from foreman.integrations.strands.loop import AnthropicModels, ModelFactory
+from foreman.integrations.strands.loop import ModelFactory
 from support import make_planner
 
 API_KEY = "sk-ant-api03-cle-de-test-0123456789abcdef"
@@ -154,7 +154,7 @@ async def test_an_unreliable_reply_runs_nothing_is_not_retried_and_logs_no_conte
 
 
 @pytest.mark.parametrize("stop", ["refusal", "content_filtered", "guardrail_intervened"])
-async def test_a_refused_reply_fails_the_turn_with_a_fixed_text_and_runs_nothing(
+async def test_a_refused_reply_completes_with_a_fixed_text_and_runs_nothing(
     stop: str,
 ) -> None:
     refused = [{"contentBlockDelta": {"delta": {"text": MARKER}}}, *read_call(stop=stop)]
@@ -162,17 +162,21 @@ async def test_a_refused_reply_fails_the_turn_with_a_fixed_text_and_runs_nothing
     events = await play(OneModel(Replies(refused)), gateway)
 
     assert events[0] == ("message", {"role": "assistant", "text": REFUSAL_TEXT})
-    assert codes(events[1:]) == FAILED
+    assert codes(events[1:]) == [("turn_status", "completed")]
     assert gateway.calls == 0 and MARKER not in json.dumps(events)
 
 
-async def test_an_unexpected_read_defect_never_reaches_the_model() -> None:
+async def test_an_unexpected_read_defect_reaches_neither_the_model_nor_the_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Strands enverrait « Error: <message> » au modèle et le rappellerait."""
+    caplog.set_level(logging.DEBUG)
     model, gateway = Replies(read_call()), Reads(RuntimeError(MARKER))
     events = await play(OneModel(model), gateway)
 
     assert codes(events) == FAILED
     assert (model.calls, gateway.calls) == (1, 1)
+    assert MARKER not in caplog.text
 
 
 async def test_a_deadline_on_the_second_call_is_still_a_duration_stop() -> None:
@@ -209,13 +213,15 @@ async def test_the_real_model_is_requested_once_and_its_error_never_leaks(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Ni les 6 tentatives de Strands ni les réessais du SDK Anthropic."""
-    caplog.set_level(logging.DEBUG, logger="foreman")
+    caplog.set_level(logging.DEBUG)
     transport = Throttled()
     async with httpx2.AsyncClient(transport=transport) as http:
-        events = await play(AnthropicModels(http_client=http), Reads())
+        events = await play(anthropic_models(http_client=http), Reads())
 
     assert codes(events) == FAILED
     assert len(transport.requests) == 1
     body = json.loads(transport.requests[0].content)
     assert body["output_config"] == {"effort": "medium"} and body["tool_choice"] == {"type": "auto"}
+    strict = {t["name"] for t in body["tools"] if t.get("strict")}
+    assert strict == {"propose_plan", "ask_user"}
     assert API_KEY not in json.dumps(events) + caplog.text
