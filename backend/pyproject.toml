@@ -17,6 +17,7 @@ dependencies = [
   "cryptography>=44",
   "anthropic==1.17.0",
   "httpx2>=2.16.2",
+  "mcp==2.3.0",
   "strands-agents[anthropic]==1.68.0",
 ]
 
