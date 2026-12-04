@@ -3,13 +3,21 @@
 import asyncio
 import json
 import logging
+import os
+from collections.abc import AsyncIterator
 from uuid import uuid4
 
 import pytest
+from pydantic import SecretStr
 
 from foreman.core.connector_state import CONNECTOR_OAUTH_KIND
 from foreman.core.oauth import OAuthError
 from foreman.core.ports import PermissionMissing
+from foreman.infra import oauth as oauth_module
+from foreman.infra.db.engine import make_engine
+from foreman.infra.db.migrate import upgrade_head
+from foreman.infra.db.secrets import PostgresSecretStore
+from foreman.infra.secrets import InMemorySecretStore, Keyring
 from foreman.integrations.gitlab.client import GitLabClient
 from gitlab_oauth_fake import (
     CLIENT_SECRET,
@@ -90,3 +98,62 @@ async def test_state_is_single_use_bound_to_the_session_and_expires(
     await oauth.disconnect()
     assert set(server.revoked) == issued and not await store.exists(TOKEN_ID)
     assert not any(secret in caplog.text for secret in (*server.issued, CLIENT_SECRET))
+
+
+class SlowTokenWrites(InMemorySecretStore):
+    """L'écriture du jeton dure plus longtemps que la détention permise du verrou."""
+
+    write_s = 0.0
+
+    async def put(self, secret_id: str, kind: str, value: SecretStr, *, created_by: str) -> None:
+        if secret_id == TOKEN_ID:
+            await asyncio.sleep(self.write_s)
+        await super().put(secret_id, kind, value, created_by=created_by)
+
+
+class SlowPostgresTokenWrites(PostgresSecretStore):
+    write_s = 0.0
+
+    async def put(self, secret_id: str, kind: str, value: SecretStr, *, created_by: str) -> None:
+        if secret_id == TOKEN_ID:
+            await asyncio.sleep(self.write_s)
+        await super().put(secret_id, kind, value, created_by=created_by)
+
+
+Slow = SlowTokenWrites | SlowPostgresTokenWrites
+
+
+@pytest.fixture(params=["memory", "postgres"])
+async def slow_store(request: pytest.FixtureRequest) -> AsyncIterator[Slow]:
+    ring = Keyring.of(os.urandom(32))
+    if request.param == "memory":
+        yield SlowTokenWrites(ring)
+        return
+    url = request.getfixturevalue("blank_database_url")
+    await asyncio.to_thread(upgrade_head, url)
+    engine = make_engine(url)
+    try:
+        yield SlowPostgresTokenWrites(engine, lambda: ring)
+    finally:
+        await engine.dispose()
+
+
+async def test_a_rotated_token_is_written_before_the_lock_deadline_can_cut(
+    slow_store: Slow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = FakeGitLabOAuthServer()
+    tokens, _, _, _ = await oauth_world(server, connected_for_s=-1, store=slow_store)
+    monkeypatch.setattr(oauth_module, "TIMEOUT_S", 0.5)
+
+    slow_store.lock_timeout_s = 0.4  # moins qu'un échange : rien n'est demandé au fournisseur
+    with pytest.raises(OAuthError) as refused:
+        await tokens.bearer()
+    assert refused.value.code == "unavailable" and server.token_posts == []
+
+    slow_store.lock_timeout_s, slow_store.write_s = 1.0, 1.2
+    bearer = (await tokens.bearer()).get_secret_value()
+
+    saved = await slow_store.get(TOKEN_ID, CONNECTOR_OAUTH_KIND)
+    assert saved is not None
+    bundle = json.loads(saved.get_secret_value())
+    assert bundle["access_token"] == bearer and {bundle["refresh_token"]} == server.refresh

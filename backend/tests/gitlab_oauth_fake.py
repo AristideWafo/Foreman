@@ -14,6 +14,7 @@ import httpx2
 from pydantic import SecretStr
 
 from foreman.core.connector_state import CONNECTOR_OAUTH_KIND, connector_secret_id
+from foreman.core.secrets import SecretStore
 from foreman.infra.file_catalog import catalog_dir_from_env, load_catalog
 from foreman.infra.oauth import OAuthClient
 from foreman.infra.secrets import InMemorySecretStore, Keyring
@@ -51,6 +52,9 @@ class FakeGitLabOAuthServer(httpx2.AsyncBaseTransport):
         self.codes: dict[str, str] = {}  # code -> challenge S256
         self.token_posts: list[dict[str, str]] = []
         self.revoked: list[str] = []
+        self.revocation_started = asyncio.Event()
+        self.revocation_open = asyncio.Event()  # fermé par un test pour retenir la révocation
+        self.revocation_open.set()
         self.issued: list[str] = []  # tout ce qui ne doit apparaître dans aucun journal
         self._numbers = count(1)
 
@@ -79,6 +83,8 @@ class FakeGitLabOAuthServer(httpx2.AsyncBaseTransport):
         if path == "/oauth/token":
             return self._token(dict(parse_qsl(request.content.decode())))
         if path == "/oauth/revoke":
+            self.revocation_started.set()
+            await self.revocation_open.wait()
             token = dict(parse_qsl(request.content.decode()))["token"]
             self.revoked.append(token)
             self.access.discard(token)
@@ -113,13 +119,17 @@ class FakeGitLabOAuthServer(httpx2.AsyncBaseTransport):
 
 
 async def oauth_world(
-    server: FakeGitLabOAuthServer, *, connected_for_s: float | None = None
-) -> tuple[OAuthClient, InMemorySecretStore, RecordingConnectors, Clock]:
+    server: FakeGitLabOAuthServer,
+    *,
+    connected_for_s: float | None = None,
+    store: SecretStore | None = None,  # défaut : mémoire
+) -> tuple[OAuthClient, SecretStore, RecordingConnectors, Clock]:
     """Application saisie ; `connected_for_s` : jetons enregistrés expirant dans ce délai."""
     catalog = load_catalog(catalog_dir_from_env(), environment="staging")
     declaration = catalog.connectors["gitlab"].oauth
     assert declaration is not None
-    store = InMemorySecretStore(Keyring.of(os.urandom(32)))
+    if store is None:
+        store = InMemorySecretStore(Keyring.of(os.urandom(32)))
     connectors, clock = RecordingConnectors(), Clock()
     client = OAuthClient(
         "gitlab",

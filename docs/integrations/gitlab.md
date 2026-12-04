@@ -73,6 +73,8 @@ réservées à l'`org_admin` en mode `session`.
 - « Déconnecter » (`DELETE .../credentials`) supprime les jetons locaux puis les révoque chez GitLab au mieux
   (échec : `oauth_revoke_failed` dans les journaux ; vérifier alors sur gitlab.com, Authorized applications).
   L'application enregistrée est conservée.
+- Enregistrer une application d'un autre Application ID alors que GitLab est connecté supprime le jeton :
+  statut « Reconnexion requise ». Renouveler seulement le Secret le conserve.
 - Jeton refusé au rafraîchissement : statut `reauth_required`, il faut reconnecter.
 - Audit : `integration.oauth.client.set`, `.connect`, `.disconnect`, `.reauth_required` (système), `.refused`
   (raison codée), sans aucune valeur.

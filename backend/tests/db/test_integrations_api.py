@@ -15,6 +15,7 @@ from test_admin_api import FORBIDDEN, World, make_team, world  # noqa: F401 - `w
 
 from foreman.bootstrap import adapters
 from foreman.config.env import ENV_PUBLIC_URL
+from foreman.core.store import StoreError
 from foreman.infra.db import tables as t
 from foreman.infra.db.connectors import PostgresConnectorStore
 from foreman.infra.db.engine import make_engine
@@ -332,3 +333,72 @@ async def test_oauth_connect_probe_disconnect(
         "integration.credential.test",
         "integration.oauth.disconnect",
     ]
+
+
+async def _gitlab(client: httpx.AsyncClient) -> dict[str, Any]:
+    listing = (await client.get("/api/admin/integrations")).json()
+    return next(i for i in listing if i["connector"] == "gitlab")
+
+
+async def _connect(client: httpx.AsyncClient, server: FakeGitLabOAuthServer) -> None:
+    code, state = await _start(client, server)
+    _landed("connected")(await _return(client, code=code, state=state))
+
+
+async def test_reconnecting_during_a_disconnect_is_not_left_revoked(
+    gitlab_com: GitLabCom,
+    world: World,  # noqa: F811
+) -> None:
+    server = gitlab_com.server
+    root = await world.account("root", "org_admin")
+    client = await world.client(root.email)
+    assert (await client.put(f"{GITLAB}/oauth/client", json=APPLICATION)).status_code == 204
+    await _connect(client, server)
+
+    server.revocation_open.clear()  # la déconnexion reste dans la révocation distante
+    leaving = asyncio.create_task(client.delete(f"{GITLAB}/credentials"))
+    await asyncio.wait_for(server.revocation_started.wait(), 5)
+    await _connect(client, server)
+    server.revocation_open.set()
+    assert (await leaving).status_code == 204
+
+    after = await _gitlab(client)
+    assert (after["status"], after["configured"]) == ("ok", True)
+
+
+class FailingAudit:
+    async def __call__(self, *args: object) -> None:
+        raise StoreError("stockage indisponible")
+
+
+async def test_changing_the_oauth_application_keeps_it_or_asks_to_reconnect(
+    gitlab_com: GitLabCom,
+    world: World,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server = gitlab_com.server
+    root = await world.account("root", "org_admin")
+    client = await world.client(root.email)
+    put = partial(client.put, f"{GITLAB}/oauth/client")
+    assert (await put(json=APPLICATION)).status_code == 204
+    await _connect(client, server)
+    other = {"client_id": "autre-app", "client_secret": "autre-secret"}
+
+    with monkeypatch.context() as patch:  # sans audit : l'application qui marchait reste
+        patch.setattr(PostgresConnectorStore, "save_change", FailingAudit())
+        assert (await put(json=other)).status_code == 500
+    kept = await world.state.secrets.get("connector.gitlab.oauth_client", "oauth_client")
+    assert kept is not None and CLIENT_ID in kept.get_secret_value()
+    assert await world.state.secrets.exists(TOKEN_ID)
+
+    assert (await put(json=other)).status_code == 204
+    changed = await _gitlab(client)
+    assert (changed["status"], changed["configured"]) == ("reauth_required", False)
+
+    # Application disparue au moment d'un rafraîchissement : visible aussi.
+    assert (await put(json=APPLICATION)).status_code == 204
+    await _connect(client, server)
+    await world.state.secrets.delete("connector.gitlab.oauth_client")
+    gitlab_com.clock.now += 7200
+    await client.post(f"{GITLAB}/test")
+    assert (await _gitlab(client))["status"] == "reauth_required"

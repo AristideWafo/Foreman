@@ -84,13 +84,13 @@ class InMemorySecretStore:
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     @asynccontextmanager
-    async def lock(self, secret_id: str) -> AsyncIterator[None]:
+    async def lock(self, secret_id: str) -> AsyncIterator[asyncio.Timeout]:
         held = self._locks[secret_id]
         async with asyncio.timeout(self.lock_timeout_s):
             await held.acquire()
         try:
-            async with asyncio.timeout(self.lock_timeout_s):
-                yield
+            async with asyncio.timeout(self.lock_timeout_s) as hold:
+                yield hold
         finally:
             held.release()
 

@@ -36,7 +36,7 @@ class PostgresSecretStore:
         self.lock_timeout_s = lock_timeout_s
 
     @asynccontextmanager
-    async def lock(self, secret_id: str) -> AsyncIterator[None]:
+    async def lock(self, secret_id: str) -> AsyncIterator[asyncio.Timeout]:
         """Verrou consultatif de session, valable entre processus. Pris par interrogation : aucune
         requête ne reste bloquée sur le serveur quand le délai expire."""
         key = {"id": secret_id}
@@ -47,8 +47,8 @@ class PostgresSecretStore:
                     while not await conn.scalar(_TRY_LOCK, key):  # noqa: ASYNC110
                         await asyncio.sleep(LOCK_POLL_S)
                 try:
-                    async with asyncio.timeout(self.lock_timeout_s):
-                        yield
+                    async with asyncio.timeout(self.lock_timeout_s) as hold:
+                        yield hold
                 finally:
                     try:
                         await conn.execute(_UNLOCK, key)

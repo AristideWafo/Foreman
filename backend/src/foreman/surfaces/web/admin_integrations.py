@@ -17,6 +17,7 @@ mêmes erreurs opaques.
 import logging
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
+from functools import partial
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -266,18 +267,20 @@ def add_integration_routes(
         names = list(declared(connector))
         oauth = definitions()[connector].auth == "oauth" if connector != LLM else False
         with refusals(), _storage():
-            if oauth:
-                await oauth_of(connector).disconnect()
-            else:
-                for name in names:
-                    await app.secrets.delete(_secret_id(connector, name))
-            await store().save_change(
+            record = partial(
+                store().save_change,
                 connector,
                 declared(connector),
                 "oauth.disconnect" if oauth else "credential.revoke",
                 dict.fromkeys(names),
                 actor.user_id,
             )
+            if oauth:  # statut écrit sous le verrou du jeton, avant la révocation distante
+                await oauth_of(connector).disconnect(record=record)
+            else:
+                for name in names:
+                    await app.secrets.delete(_secret_id(connector, name))
+                await record()
         return Response(status_code=204)
 
     @router.put(
@@ -300,16 +303,17 @@ def add_integration_routes(
             raise ApiError(422, "invalid_request")
         throttle("set", actor)
         with refusals(), _storage():
-            await client.set_client(
-                body.client_id, body.client_secret, created_by=str(actor.user_id)
+            record = partial(
+                store().save_change,
+                connector,
+                declared(connector),
+                "oauth.client.set",
+                {},
+                actor.user_id,
             )
-            try:
-                await store().save_change(
-                    connector, declared(connector), "oauth.client.set", {}, actor.user_id
-                )
-            except StoreError:  # pas d'application enregistrée sans trace d'audit
-                await app.secrets.delete(connector_secret_id(connector, "oauth_client"))
-                raise
+            await client.set_client(
+                body.client_id, body.client_secret, created_by=str(actor.user_id), record=record
+            )
         return Response(status_code=204)
 
     @router.post(
@@ -378,25 +382,21 @@ def add_integration_routes(
         session_hash: str,
         actor: UUID,
     ) -> Literal["connected", "denied", "failed"]:
+        refs = {name: _secret_id(connector, name) for name in declared(connector)}
+        record = partial(
+            store().save_change, connector, declared(connector), "oauth.connect", refs, actor
+        )
         try:
-            await client.connect(state=state, code=code, session_hash=session_hash, user_id=actor)
-        except OAuthError as exc:
+            await client.connect(
+                state=state, code=code, session_hash=session_hash, user_id=actor, record=record
+            )
+        except OAuthError as exc:  # audit non écrit compris (`storage`) : connexion annulée
             log.warning("oauth_callback_refused code=%s", exc.code)
             try:
                 await store().save_refusal(connector, exc.code, actor)
             except StoreError:
                 log.warning("oauth_callback : audit du refus non écrit")
             return "denied" if exc.code == "denied" else "failed"
-        refs = {name: _secret_id(connector, name) for name in declared(connector)}
-        try:
-            await store().save_change(connector, declared(connector), "oauth.connect", refs, actor)
-        except StoreError:  # pas de jeton actif sans trace d'audit
-            log.warning("oauth_callback : audit non écrit, connexion annulée")
-            try:
-                await client.disconnect()
-            except OAuthError as exc:
-                log.warning("oauth_callback : annulation en échec code=%s", exc.code)
-            return "failed"
         # Sonde obligatoire : `ConnectorProbes` ne relit la base qu'une fois par processus, seule
         # une sonde lève un blocage resté en mémoire. Son échec laisse le statut `incomplete`.
         if app.gateway is not None:

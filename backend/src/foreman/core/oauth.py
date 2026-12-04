@@ -4,6 +4,7 @@ Les erreurs ne portent qu'un code d'une liste fermée : ni jeton, ni code d'auto
 `code_verifier`, ni secret client, ni corps de réponse du fournisseur.
 """
 
+from collections.abc import Awaitable, Callable
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -21,6 +22,11 @@ OAuthErrorCode = Literal[
     "unavailable",  # fournisseur injoignable, réponse inutilisable, verrou non obtenu à temps
     "storage",
 ]
+
+
+# Écriture du statut et de l'audit par l'appelant, exécutée SOUS le verrou du jeton : l'ordre des
+# statuts suit alors celui des jetons.
+Record = Callable[[], Awaitable[None]]
 
 
 class OAuthError(Exception):
@@ -45,8 +51,16 @@ class OAuthConnector(Protocol):
     redirect_uri: str  # à déclarer à l'identique chez le fournisseur
 
     async def set_client(
-        self, client_id: str, client_secret: SecretStr, *, created_by: str
-    ) -> None: ...
+        self,
+        client_id: str,
+        client_secret: SecretStr,
+        *,
+        created_by: str,
+        record: Record | None = None,
+    ) -> None:
+        """Enregistre l'application. Si `record` échoue, l'ancienne est restaurée. Un autre
+        `client_id` alors qu'un jeton existe : le jeton est supprimé, statut `reauth_required`."""
+        ...
 
     async def client_configured(self) -> bool: ...
 
@@ -55,11 +69,19 @@ class OAuthConnector(Protocol):
         ...
 
     async def connect(
-        self, *, state: str, code: str | None, session_hash: str, user_id: UUID
+        self,
+        *,
+        state: str,
+        code: str | None,
+        session_hash: str,
+        user_id: UUID,
+        record: Record | None = None,
     ) -> None:
-        """Retour du fournisseur : consomme l'état puis échange `code` (`None` : refusé)."""
+        """Retour du fournisseur : consomme l'état puis échange `code` (`None` : refusé). Si
+        `record` échoue, la connexion est annulée."""
         ...
 
-    async def disconnect(self) -> None:
-        """Supprime les jetons locaux, puis les révoque chez le fournisseur au mieux."""
+    async def disconnect(self, *, record: Record | None = None) -> None:
+        """Supprime les jetons locaux et appelle `record`, puis révoque chez le fournisseur au
+        mieux."""
         ...
