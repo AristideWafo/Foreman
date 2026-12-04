@@ -1,0 +1,23 @@
+{
+  "redirect_uri_acceptee": "http://localhost:8000/api/admin/integrations/gitlab/oauth/callback",
+  "client": {
+    "secret_recu": false,
+    "token_endpoint_auth_method": "none",
+    "scope": "mcp"
+  },
+  "jeton": {
+    "scope": "mcp",
+    "expires_in": 7200,
+    "refresh_token_recu": true
+  },
+  "rafraichissement": {
+    "reussi": true,
+    "rotation": true
+  },
+  "api_rest_avec_jeton_mcp": 403,
+  "revocation": [
+    200,
+    200
+  ],
+  "limitation_observee": "HTTP 429 en lisant les groupes en rafale"
+}
