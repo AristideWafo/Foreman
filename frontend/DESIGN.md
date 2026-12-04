@@ -268,6 +268,24 @@ serveur refuse de toute façon). Une ligne par connecteur (GitLab, Docker, serve
 - **Mobile** : les lignes s'empilent (logo et nom, puis statut, puis champs en pleine largeur). Clair et sombre
   par tokens de thème ; aucune couleur codée en dur.
 
+### Connexion OAuth (GitLab)
+
+Quand l'API déclare `auth = "oauth"`, la ligne n'a ni champ de jeton, ni menu « Jeton à enregistrer », ni
+« Configurer ». Elle affiche en ligne :
+
+- **« Application OAuth »** : `client_id` (texte) et `client_secret` (`type="password"`,
+  `autocomplete="new-password"`, vidé dès l'envoi, jamais en cache ni en URL), « Enregistrer l'application »
+  (`outline`) et `Badge` « Application enregistrée ».
+- **URI de redirection** en `code`, avec « Copier ».
+- **Un seul bouton** « Connecter » / « Reconnecter » (action principale), désactivé tant que
+  `client_configured` est faux ; il navigue vers `authorize_url`, en `https` seulement.
+- Statut `reauth_required` : `Badge` `destructive` « Reconnexion requise ».
+- « Tester » inchangé ; « Déconnecter » (compte connecté) passe par `ConfirmDialog`.
+
+Retour du fournisseur : `/admin?tab=integrations&oauth=connected|denied|failed` ouvre l'onglet, affiche une
+`Alert` (« GitLab connecté », « Autorisation refusée sur GitLab », « La connexion a échoué, recommencez »),
+puis retire les paramètres de l'URL. Si la connexion à Foreman est requise, on revient à cette adresse ensuite.
+
 ## Badge nom et rôle (barre latérale)
 
 Pied du panneau de projets : le nom (tronqué si long) et un `Badge` `secondary` avec le rôle en français

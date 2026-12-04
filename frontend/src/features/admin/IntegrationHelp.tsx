@@ -17,7 +17,11 @@ export function IntegrationHelp({ integration }: { integration: IntegrationView 
       </ol>
       {help.url ? (
         <p>
-          <ExternalLink href={help.url}>Ouvrir la page de création du jeton</ExternalLink>
+          <ExternalLink href={help.url}>
+            {integration.auth === "oauth"
+              ? "Ouvrir la page des applications OAuth"
+              : "Ouvrir la page de création du jeton"}
+          </ExternalLink>
         </p>
       ) : null}
       {integration.tokens

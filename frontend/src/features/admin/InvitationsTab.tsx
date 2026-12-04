@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { describeAdminError, type InvitationCreated, type Role } from "../../api/client";
+import { CopyButton } from "@/components/CopyButton";
 import { NativeSelect } from "@/components/NativeSelect";
 import { ROLE_LABELS } from "@/components/UserRoleBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -25,7 +26,6 @@ import {
 
 /** Lien d'invitation : montré une seule fois, le serveur n'en garde que le condensat. */
 function InviteLink({ link, onClose }: { link: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
   return (
     <Alert>
       <AlertTitle>Lien d'invitation</AlertTitle>
@@ -38,14 +38,7 @@ function InviteLink({ link, onClose }: { link: string; onClose: () => void }) {
             value={link}
             onFocus={(e) => e.target.select()}
           />
-          <Button
-            variant="outline"
-            onClick={() => {
-              void navigator.clipboard.writeText(link).then(() => setCopied(true));
-            }}
-          >
-            {copied ? "Copié" : "Copier"}
-          </Button>
+          <CopyButton value={link} />
           <Button variant="ghost" onClick={onClose}>
             Fermer
           </Button>
