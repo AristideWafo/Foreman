@@ -4,6 +4,9 @@ Plan écrit par l'agent `Plan` (Opus) à partir du code réel de `prod` 0.22.0. 
 
 Sources : documentation officielle GitLab consultée le 2026-11-05 (URL citées). Tout point non vérifié est marqué **NON CONFIRMÉ**.
 
+> **Amendé le 2026-12-04** : un seul jeton par intégration. D2 et ce qui en découle sont remplacés par
+> `quatre-chantiers.md`, qui prime.
+
 ## État de départ (vérifié dans le code)
 
 | Élément | État |
