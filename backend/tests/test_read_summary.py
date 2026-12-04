@@ -2,33 +2,33 @@
 lectures. Les comptes d'une ronde sont calculés par le code et envoyés avec les résultats."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import AsyncIterator
 from typing import Any
 from uuid import uuid4
 
+from foreman.bootstrap.provider import agent_loop
 from foreman.core.gateway.errors import CallFailed
-from foreman.core.ports import ConversationMessage, ModelReply, ToolCall
+from foreman.core.ports import ToolCall
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import MAX_READS_PER_ROUND, TurnRequest, TurnService
+from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
-from foreman.integrations.anthropic.provider import wire_messages
-from support import make_planner
+from support import ModelReply, ProviderModel, make_planner, stream_events
 
 
-class InventoryProvider:
-    """Une ronde de lectures au-delà de la limite, puis du texte ; garde l'historique reçu."""
+class InventoryModel(ProviderModel):
+    """Une ronde de lectures au-delà de la limite, puis du texte ; garde les messages reçus."""
 
     def __init__(self) -> None:
-        self.seen: list[ConversationMessage] = []
+        self.seen: list[Any] = []
 
-    async def complete(self, messages: Sequence[ConversationMessage]) -> ModelReply:
+    async def stream(self, messages: Any, *args: Any, **kwargs: Any) -> AsyncIterator[Any]:
         self.seen = list(messages)
-        if any(m.tool_results for m in messages):
-            return ModelReply(text="Bilan.")
         names = ["gitlab.get_project", *["gitlab.list_groups"] * MAX_READS_PER_ROUND]
-        return ModelReply(
-            text="", tool_calls=tuple(ToolCall(n, {}, f"c{i}") for i, n in enumerate(names))
-        )
+        calls = tuple(ToolCall(n, {}, f"c{i}") for i, n in enumerate(names))
+        reply = ModelReply("Bilan.") if len(messages) > 1 else ModelReply("", calls)
+        for event in stream_events(reply):
+            yield event
 
 
 class GetProjectFailsGateway:
@@ -42,15 +42,17 @@ class GetProjectFailsGateway:
 
 
 async def test_the_model_receives_counts_computed_by_the_code_with_the_results() -> None:
-    provider, project_id = InventoryProvider(), uuid4()
+    model, project_id = InventoryModel(), uuid4()
     service = TurnService(
-        provider, InMemoryEventLog(), make_planner(), InMemoryProjectStore(),
+        agent_loop(model, load_catalog(environment="staging")),
+        InMemoryEventLog(), make_planner(), InMemoryProjectStore(),
         GetProjectFailsGateway(),  # type: ignore[arg-type]
     )  # fmt: skip
     await service.run(TurnRequest(DEV_USER_ID, project_id, "inventaire"), service.begin(project_id))
 
-    results = wire_messages(provider.seen)[-1]["content"]
-    summary = json.loads(results[-1]["text"])  # bloc texte après les tool_result
+    blocks = model.seen[-1]["content"]
+    assert "toolResult" in blocks[0]
+    summary = json.loads(blocks[-1]["text"])  # bloc texte après les toolResult
     assert summary["bilan_lectures"] == {
         "demandees": MAX_READS_PER_ROUND + 1,
         "lues": MAX_READS_PER_ROUND - 1,

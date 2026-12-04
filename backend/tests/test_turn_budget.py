@@ -9,14 +9,14 @@ import pytest
 
 from foreman.core.catalog import TurnBudget
 from foreman.core.planning import Planner
-from foreman.core.ports import ConversationMessage, ModelReply, ToolCall
+from foreman.core.ports import ConversationMessage, ToolCall
 from foreman.core.pricing import ModelPrice, Usage
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import TurnRequest, TurnService
 from foreman.core.turn_budget import TurnMeter
 from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
-from support import NoReads
+from support import ModelReply, NoReads, loop_for
 
 MODEL = "modele-test"
 PRICES = {MODEL: ModelPrice(input_usd=Decimal(3), output_usd=Decimal(10))}
@@ -54,7 +54,13 @@ async def play(provider: CostlyProvider, clock: ManualClock, limits: TurnBudget)
     planner = Planner(catalog, stores.plans, stores.registry)
     log, project_id = InMemoryEventLog(), uuid4()
     service = TurnService(
-        provider, log, planner, InMemoryProjectStore(), NoReads(), prices=PRICES, clock=clock
+        loop_for(provider),
+        log,
+        planner,
+        InMemoryProjectStore(),
+        NoReads(),
+        prices=PRICES,
+        clock=clock,
     )
     await service.run(
         TurnRequest(user_id=DEV_USER_ID, project_id=project_id, message="salut"),

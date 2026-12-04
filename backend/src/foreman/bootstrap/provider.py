@@ -1,27 +1,38 @@
-"""Choix de l'adaptateur de modèle : rejeu en CI et en EVAL, vrai LLM partout ailleurs.
+"""Composition de la boucle d'agent : rejeu en CI et en EVAL, vrai LLM partout ailleurs.
 
 Le rejeu est FORCÉ en CI (variable `CI`) et pour le profil EVAL : aucun appel réseau ni payant.
-Ailleurs, le rejeu n'est jamais consulté : sans clé ni modèle en base, le vrai provider lève
+Ailleurs, le rejeu n'est jamais consulté : sans clé ni modèle en base, la vraie boucle lève
 `LlmNotConfigured` et le tour échoue avec `llm_not_configured` (pas de repli silencieux).
 """
 
 import os
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
-from foreman.bootstrap.provider_switch import SwitchedProvider, strands_provider
 from foreman.core.catalog import Catalog, ToolDefinition
 from foreman.core.llm import LlmSettings
-from foreman.core.ports import Provider
+from foreman.core.ports import AgentLoop, ToolCall
 from foreman.core.secrets import SecretStore
 from foreman.core.turn import MAX_READS_PER_ROUND
 from foreman.core.turn_budget import MAX_TOOL_ROUNDS
 from foreman.infra.llm_settings import SecretLlmSettings
-from foreman.integrations.anthropic.provider import (
+from foreman.integrations.anthropic.wire import (
     SYSTEM_PROMPT,
+    TOOLS,
     WRITE_TOOLS_HEADING,
-    AnthropicProvider,
+    decode_arguments,
+    from_wire,
     to_wire,
 )
+from foreman.integrations.strands.loop import (
+    AnthropicModels,
+    ConfiguredModels,
+    ModelFactory,
+    ModelSource,
+    StrandsAgentLoop,
+)
+from foreman.integrations.strands.replay import ReplayModel
 
 
 def _available(catalog: Catalog) -> list[ToolDefinition]:
@@ -64,21 +75,50 @@ def build_prompt(catalog: Catalog) -> str:
     return SYSTEM_PROMPT + "\n" + limits + "\n\n" + WRITE_TOOLS_HEADING + "\n" + "\n".join(lines)
 
 
-def choose_provider(
-    replay: Provider,
+class AnthropicWireCodec:
+    """Noms `to_wire`/`from_wire` et décodage de `propose_plan`."""
+
+    def to_wire(self, name: str) -> str:
+        return to_wire(name)
+
+    def decode(self, wire_name: str, raw: Mapping[str, object]) -> ToolCall:
+        name = from_wire(wire_name)
+        return ToolCall(name, decode_arguments(name, raw))
+
+
+def agent_loop(source: ModelSource, catalog: Catalog) -> StrandsAgentLoop:
+    """Outils (`propose_plan`, `ask_user`, lectures) et prompt montrés au modèle ; seules les
+    lectures sont exécutables par la boucle."""
+    tools: list[dict[str, Any]] = [*TOOLS, *read_tool_definitions(catalog)]
+    return StrandsAgentLoop(
+        source,
+        AnthropicWireCodec(),
+        reads=[t.name for t in _available(catalog) if t.tool_class == "read"],
+        tools=tools,
+        prompt=build_prompt(catalog),
+    )
+
+
+def strands_loop(
+    settings: LlmSettings, catalog: Catalog, models: ModelFactory | None = None
+) -> StrandsAgentLoop:
+    return agent_loop(ConfiguredModels(settings, models or AnthropicModels()), catalog)
+
+
+def replay_loop(catalog: Catalog, catalog_dir: Path) -> StrandsAgentLoop:
+    """La même boucle sur le modèle rejoué (`catalog/recordings`) : aucun réseau, aucun coût."""
+    return agent_loop(ReplayModel.from_dir(catalog_dir, to_wire=to_wire), catalog)
+
+
+def choose_loop(
+    replay: AgentLoop,
     secrets: SecretStore,
     *,
     force_replay: bool,
     catalog: Catalog,
     settings: LlmSettings | None = None,
-) -> Provider:
+) -> AgentLoop:
     """`force_replay` : profil EVAL. La variable `CI` force aussi le rejeu."""
     if force_replay or os.environ.get("CI"):
         return replay
-    read_tools, prompt = read_tool_definitions(catalog), build_prompt(catalog)
-    llm = settings or SecretLlmSettings(secrets)
-    real = AnthropicProvider(llm, read_tools=read_tools, prompt=prompt)
-    # Bascule `llm.provider` (ADR 0004) : `anthropic` reste le défaut tant que Strands n'est pas
-    # validé avec une vraie clé. Sans modèle configuré, le tour échoue (pas de rejeu silencieux).
-    strands = strands_provider(llm, read_tools, prompt)
-    return SwitchedProvider(SecretLlmSettings(secrets), real, strands)
+    return strands_loop(settings or SecretLlmSettings(secrets), catalog)

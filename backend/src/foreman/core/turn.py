@@ -9,8 +9,9 @@ import json
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from typing import Annotated, Final, Literal, cast, get_args
+from dataclasses import dataclass
+from functools import partial
+from typing import Annotated, Final, Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
@@ -41,22 +42,20 @@ from foreman.core.events import (
     ToolCallData,
     TurnStatusData,
 )
-from foreman.core.gateway.errors import CallDenied, CallFailed
-from foreman.core.gateway.port import Gateway, ReadCall
+from foreman.core.gateway.port import Gateway
 from foreman.core.gateway.redact import PRE_MASK_CHARS, mask_text
 from foreman.core.llm import LlmNotConfigured
-from foreman.core.planning import Draft, DraftStep, InvalidPlan, Planner, canonical_json
+from foreman.core.planning import Draft, DraftStep, InvalidPlan, Planner
 from foreman.core.ports import (
+    AgentLoop,
+    AgentTurn,
     ConversationMessage,
     EventLog,
-    ModelReply,
     ProjectStore,
-    Provider,
     ToolCall,
-    ToolResult,
 )
 from foreman.core.pricing import ModelPrice
-from foreman.core.turn_budget import MAX_TOOL_ROUNDS, TurnLimit, TurnMeter
+from foreman.core.turn_budget import TurnLimit, TurnMeter
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +70,7 @@ FailureCode = Literal[
 
 PROPOSE_PLAN = "propose_plan"
 DEFAULT_PROVIDER_TIMEOUT_S = 60.0
+REFUSAL_TEXT: Final = "Je ne peux pas traiter cette demande."
 # Un inventaire lit un groupe par appel (18 groupes vus en éval live) ; annoncé au modèle dans le
 # prompt système. Le coût reste borné par les budgets du tour (`TurnMeter`).
 MAX_READS_PER_ROUND = 20
@@ -226,29 +226,6 @@ def _deferred_note(
     return ConversationMessage("user", aliases.apply(mask_for_model(text)))
 
 
-def _read_summary(results: Sequence[ToolResult]) -> str:
-    """Comptes d'une ronde, calculés ici : le modèle n'a pas à les recompter (ni à les inventer).
-    Les lectures au-delà de `MAX_READS_PER_ROUND` sont les seules non interrogées."""
-    skipped = max(0, len(results) - MAX_READS_PER_ROUND)
-    failed = sum(r.is_error for r in results) - skipped
-    counts = {
-        "demandees": len(results),
-        "lues": len(results) - failed - skipped,
-        "en_erreur": failed,
-        "non_interrogees": skipped,
-    }
-    note = (
-        "Comptes exacts calculés par Foreman ; n'annonce aucune donnée qu'aucune lecture "
-        "n'a renvoyée."
-    )
-    return json.dumps({"bilan_lectures": counts, "consigne": note}, ensure_ascii=False)
-
-
-def _read_error_code(code: str) -> ReadErrorCode:
-    """Code de la gateway, ou `internal_error` s'il sort de la liste fermée."""
-    return cast(ReadErrorCode, code) if code in get_args(ReadErrorCode) else "internal_error"
-
-
 def model_history(events: Sequence[AnyEvent]) -> list[ConversationMessage]:
     return model_view(events)[0]
 
@@ -262,7 +239,7 @@ class TurnService:
 
     def __init__(
         self,
-        provider: Provider,
+        loop: AgentLoop,
         events: EventLog,
         planner: Planner,
         projects: ProjectStore,
@@ -271,7 +248,7 @@ class TurnService:
         prices: Mapping[str, ModelPrice] | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._provider = provider
+        self._loop = loop
         self._events = events
         self._planner = planner
         self._projects = projects
@@ -386,16 +363,6 @@ class TurnService:
     async def _history(self, project_id: UUID) -> tuple[list[ConversationMessage], Aliases]:
         return model_view(await self._events.read_after(project_id, 0))
 
-    @staticmethod
-    def _restored(reply: ModelReply, aliases: Aliases) -> ModelReply:
-        """Remet hôtes et valeurs d'origine dans la réponse (texte et arguments d'outils)."""
-        text = str(aliases.restore(reply.text))
-        calls = tuple(
-            ToolCall(c.name, cast(Mapping[str, object], aliases.restore(c.arguments)), c.id)
-            for c in reply.tool_calls
-        )
-        return replace(reply, text=text, tool_calls=calls)
-
     async def _run(self, request: TurnRequest, turn_id: UUID) -> None:
         project_id = request.project_id
         author = (
@@ -416,101 +383,54 @@ class TurnService:
             superseded = await self._defer_open_questions(project_id, turn_id)
         limits = self._planner.catalog.policy.budgets.per_turn
         meter = TurnMeter(limits, self._prices, self._clock)
-        history: list[ConversationMessage] | None = None
-        aliases = Aliases()
-        while True:
-            if (limit := meter.admit()) is not None:
-                await self._stop(project_id, turn_id, meter, limit)
-                return
-            remaining = meter.remaining()
-            try:
-                # Délai explicite : sinon un fournisseur muet bloque le projet en 409 pour toujours.
-                async with asyncio.timeout(min(self._provider_timeout_s, remaining)):
-                    if history is None:
-                        history, aliases = await self._history(project_id)
-                        if superseded:
-                            # Avant le dernier message : le modèle (et le replay) répondent à lui.
-                            history.insert(len(history) - 1, _deferred_note(superseded, aliases))
-                    raw = await self._provider.complete(history)
-                    raw = replace(
-                        raw,
-                        tool_calls=tuple(
-                            c if c.id else replace(c, id=f"call_{meter.tool_rounds}_{i}")
-                            for i, c in enumerate(raw.tool_calls)
-                        ),
-                    )
-                    reply = self._restored(raw, aliases)
-                meter.record(reply.usage)
-            except TimeoutError:
-                if remaining <= self._provider_timeout_s:
-                    await self._stop(project_id, turn_id, meter, "duration")
-                    return
-                logger.exception("provider_failed project=%s turn=%s", project_id, turn_id)
-                await self._fail(project_id, turn_id, "internal_error")
-                return
-            except LlmNotConfigured:
-                logger.warning("llm_not_configured project=%s turn=%s", project_id, turn_id)
-                await self._fail(project_id, turn_id, "llm_not_configured")
-                return
-            except Exception:
-                logger.exception("provider_failed project=%s turn=%s", project_id, turn_id)
-                await self._fail(project_id, turn_id, "internal_error")
-                return
-            # Coût visible dans les logs serveur : nombres et identifiants seulement, aucun contenu.
-            logger.info(
-                "turn_cost project=%s turn=%s model=%s tokens=%d cost_eur=%.6f",
-                project_id,
-                turn_id,
-                reply.usage.model if reply.usage else "replay",
-                meter.tokens,
-                meter.cost,
-            )
-            if (limit := meter.over()) is not None:
-                # Le coût est engagé mais rien de ce que la réponse demande n'est exécuté.
-                await self._stop(project_id, turn_id, meter, limit)
-                return
-            if not self._only_reads(reply.tool_calls):
-                break
-            if meter.tool_rounds >= MAX_TOOL_ROUNDS:
-                await self._stop(project_id, turn_id, meter, "tool_rounds")
-                return
-            meter.tool_rounds += 1
-            try:
-                # Les lectures partagent l'échéance du tour (le verrou du projet est tenu).
-                async with asyncio.timeout(meter.remaining()):
-                    results, missing_tool = await self._read(
-                        request.user_id, project_id, turn_id, reply.tool_calls, aliases
-                    )
-            except TimeoutError:
-                await self._stop(project_id, turn_id, meter, "duration")
-                return
-            if missing_tool and (card := self._permission_card(turn_id, missing_tool)):
-                # Droit manquant : on s'arrête sur une carte, le modèle n'est pas rappelé.
-                await self._emit(project_id, turn_id, card)
-                await self._emit(project_id, turn_id, TurnStatusData(status="completed"))
-                return
-            # En mémoire seulement : le journal d'événements ne voit ni appels ni résultats.
-            history.append(
-                ConversationMessage(
-                    "assistant",
-                    aliases.apply(mask_for_model(raw.text)),
-                    tool_calls=raw.tool_calls,
+        try:
+            # Délai explicite : un journal muet ne bloque pas le projet en 409 pour toujours.
+            async with asyncio.timeout(min(self._provider_timeout_s, meter.remaining())):
+                history, aliases = await self._history(project_id)
+            if superseded:
+                # Avant le dernier message : le modèle (et le replay) répondent à lui.
+                history.insert(len(history) - 1, _deferred_note(superseded, aliases))
+            outcome = await self._loop.run(
+                AgentTurn(
+                    project_id=project_id,
+                    user_id=request.user_id,
+                    turn_id=turn_id,
+                    history=history,
+                    aliases=aliases,
+                    gateway=self._gateway,
+                    meter=meter,
+                    call_timeout_s=self._provider_timeout_s,
+                    on_read=partial(self._read_done, project_id, turn_id),
+                    permission_card=partial(self._permission_card, turn_id),
                 )
             )
-            payload = [
-                {"call_id": r.call_id, "is_error": r.is_error, "text": r.text} for r in results
-            ]
-            history.append(
-                ConversationMessage(
-                    "user",
-                    canonical_json(payload).decode("utf-8"),
-                    tool_results=results,
-                    summary=_read_summary(results),
-                )
-            )
-        if reply.text.strip():  # pas de bulle vide : un échec s'explique par son événement `error`
-            await self._emit(project_id, turn_id, MessageData(role="assistant", text=reply.text))
-        for call in reply.tool_calls:
+        except LlmNotConfigured:
+            logger.warning("llm_not_configured project=%s turn=%s", project_id, turn_id)
+            await self._fail(project_id, turn_id, "llm_not_configured")
+            return
+        except Exception:
+            logger.exception("provider_failed project=%s turn=%s", project_id, turn_id)
+            await self._fail(project_id, turn_id, "internal_error")
+            return
+        if outcome.limit is not None:
+            await self._stop(project_id, turn_id, meter, outcome.limit)
+            return
+        if outcome.refused:
+            # Refus ou filtrage : texte fixe (jamais celui du modèle), rien exécuté, tour en échec.
+            logger.warning("llm_refused project=%s turn=%s", project_id, turn_id)
+            await self._emit(project_id, turn_id, MessageData(role="assistant", text=REFUSAL_TEXT))
+            await self._fail(project_id, turn_id, "internal_error")
+            return
+        if outcome.card is not None:
+            # Droit manquant : on s'arrête sur une carte, le modèle n'est pas rappelé.
+            await self._emit(project_id, turn_id, outcome.card)
+            await self._emit(project_id, turn_id, TurnStatusData(status="completed"))
+            return
+        if (
+            outcome.text.strip()
+        ):  # pas de bulle vide : un échec s'explique par son événement `error`
+            await self._emit(project_id, turn_id, MessageData(role="assistant", text=outcome.text))
+        for call in outcome.tool_calls:
             failure = await self._apply(request.user_id, project_id, turn_id, call)
             if failure is not None:
                 await self._fail(project_id, turn_id, failure)
@@ -534,61 +454,12 @@ class TurnService:
             await self._emit(project_id, turn_id, card_of(round_, updated))
         return pending
 
-    def _only_reads(self, calls: Sequence[ToolCall]) -> bool:
-        tools, connectors = self._planner.catalog.tools, self._planner.catalog.connectors
-        return bool(calls) and all(
-            (t := tools.get(c.name)) is not None
-            and t.tool_class == "read"
-            and (k := connectors.get(t.connector)) is not None
-            and k.availability == "available"  # « bientôt » : caché du modèle, donc refusé
-            for c in calls
-        )
-
-    async def _read(
-        self,
-        user_id: UUID,
-        project_id: UUID,
-        turn_id: UUID,
-        calls: Sequence[ToolCall],
-        aliases: Aliases,
-    ) -> tuple[tuple[ToolResult, ...], str | None]:
-        """Lectures via la gateway (seule voie) ; un refus ou un échec devient un résultat d'erreur
-        à code fermé, le tour continue. Le contenu lu est non fiable : masqué puis aliasé.
-        Renvoie aussi le premier outil refusé pour `permission_missing`."""
-        results: list[ToolResult] = []
-        missing_tool: str | None = None
-        for i, call in enumerate(calls):
-            error: ReadErrorCode | None = None
-            output: object = None
-            read_call = ReadCall(
-                project_id, user_id, call.name, cast(Mapping[str, JsonValue], call.arguments)
-            )
-            if i >= MAX_READS_PER_ROUND:
-                error = "limit_reached"
-                await self._gateway.refuse_read(read_call, "limit_reached")
-                logger.warning(
-                    "read_refused project=%s turn=%s code=%s", project_id, turn_id, error
-                )
-            else:
-                try:
-                    output = await self._gateway.read(read_call)
-                except (CallDenied, CallFailed) as refused:
-                    error = _read_error_code(refused.code)
-                    if error == "permission_missing" and missing_tool is None:
-                        missing_tool = call.name
-                    logger.warning(
-                        "read_refused project=%s turn=%s code=%s", project_id, turn_id, error
-                    )
-            await self._emit(
-                project_id,
-                turn_id,
-                ToolCallData(tool=call.name, outcome="error" if error else "ok", code=error),
-            )
-            raw = canonical_json({"error": error} if error else output).decode("utf-8")
-            results.append(
-                ToolResult(call.id, aliases.apply(mask_for_model(raw)), error is not None)
-            )
-        return tuple(results), missing_tool
+    async def _read_done(
+        self, project_id: UUID, turn_id: UUID, tool: str, code: ReadErrorCode | None
+    ) -> None:
+        """Trace d'une lecture dans le flux : ni paramètres ni contenu."""
+        data = ToolCallData(tool=tool, outcome="error" if code else "ok", code=code)
+        await self._emit(project_id, turn_id, data)
 
     def _permission_card(self, turn_id: UUID, tool: str) -> PermissionCardData | None:
         """Carte « droit manquant » tirée du catalogue (confiance), jamais d'un texte d'adapter."""

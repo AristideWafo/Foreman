@@ -8,11 +8,11 @@ import pytest
 
 from foreman.core.events import ReadErrorCode
 from foreman.core.gateway.errors import CallDenied, CallFailed, DenialCode, FailureCode
-from foreman.core.ports import ConversationMessage, ModelReply, ToolCall
+from foreman.core.ports import ConversationMessage, ToolCall
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import TurnRequest, TurnService
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
-from support import make_planner
+from support import ModelReply, loop_for, make_planner
 
 
 class CountingListGroupsProvider:
@@ -39,7 +39,7 @@ async def test_missing_right_stops_the_turn_on_a_permission_card(error: Exceptio
     log, provider, project_id = InMemoryEventLog(), CountingListGroupsProvider(), uuid4()
     gateway = MissingRightGateway(error)
     service = TurnService(
-        provider,
+        loop_for(provider),
         log,
         make_planner(),
         InMemoryProjectStore(),

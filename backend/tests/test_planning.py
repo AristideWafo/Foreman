@@ -18,12 +18,12 @@ from foreman.core.planning import (
     build_content,
     content_hash,
 )
-from foreman.core.ports import ConversationMessage, ModelReply, ToolCall
+from foreman.core.ports import ConversationMessage, ToolCall
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import TurnRequest, TurnService
 from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
-from support import NoReads
+from support import ModelReply, NoReads, loop_for
 
 CATALOG_ROOT = Path(__file__).resolve().parents[2] / "catalog"
 PROJECT = UUID("00000000-0000-4000-8000-000000000001")
@@ -128,7 +128,7 @@ async def turn(arguments: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[UU
     state, stores = in_memory_stores()
     log = InMemoryEventLog()
     service = TurnService(
-        ProposalProvider(arguments),
+        loop_for(ProposalProvider(arguments)),
         log,
         Planner(catalog, stores.plans, stores.registry),
         InMemoryProjectStore(),

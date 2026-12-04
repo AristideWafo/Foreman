@@ -26,8 +26,7 @@ import pytest
 from pydantic import JsonValue
 from strands.models import Model
 
-from foreman.bootstrap.provider import build_prompt, read_tool_definitions
-from foreman.bootstrap.provider_switch import strands_provider
+from foreman.bootstrap.provider import strands_loop
 from foreman.core.gateway.pipeline import ToolGateway
 from foreman.core.planning import Planner
 from foreman.core.ports import AdapterError, AdapterResult, PermissionMissing
@@ -247,12 +246,7 @@ class Bench:
             members=dev_members(),
         )
         self._build = lambda settings: TurnService(
-            strands_provider(
-                settings,
-                read_tool_definitions(catalog),
-                build_prompt(catalog),
-                models=OneModel(model),  # type: ignore[arg-type]
-            ),
+            strands_loop(settings, catalog, models=OneModel(model)),
             self.log,
             Planner(catalog, self.stores.plans, self.stores.registry),
             self.projects,
