@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Annotated, Final, Literal, cast
+from typing import Annotated, Final, Literal, cast, get_args
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
@@ -37,12 +37,14 @@ from foreman.core.events import (
     MessageAuthor,
     MessageData,
     PermissionCardData,
+    ReadErrorCode,
     ToolCallData,
     TurnStatusData,
 )
 from foreman.core.gateway.errors import CallDenied, CallFailed
 from foreman.core.gateway.port import Gateway, ReadCall
 from foreman.core.gateway.redact import PRE_MASK_CHARS, mask_text
+from foreman.core.llm import LlmNotConfigured
 from foreman.core.planning import Draft, DraftStep, InvalidPlan, Planner, canonical_json
 from foreman.core.ports import (
     ConversationMessage,
@@ -58,11 +60,20 @@ from foreman.core.turn_budget import MAX_TOOL_ROUNDS, TurnLimit, TurnMeter
 
 logger = logging.getLogger(__name__)
 
-FailureCode = Literal["internal_error", "unknown_tool", "invalid_plan", "budget_exceeded"]
+FailureCode = Literal[
+    "internal_error",
+    "unknown_tool",
+    "invalid_plan",
+    "invalid_ask_user",
+    "budget_exceeded",
+    "llm_not_configured",
+]
 
 PROPOSE_PLAN = "propose_plan"
 DEFAULT_PROVIDER_TIMEOUT_S = 60.0
-MAX_READS_PER_ROUND = 3
+# Un inventaire lit un groupe par appel (18 groupes vus en éval live) ; annoncé au modèle dans le
+# prompt système. Le coût reste borné par les budgets du tour (`TurnMeter`).
+MAX_READS_PER_ROUND = 20
 MAX_HISTORY_MESSAGES = 20
 MAX_HISTORY_BYTES = 16 * 1024
 
@@ -196,6 +207,46 @@ def model_view(events: Sequence[AnyEvent]) -> tuple[list[ConversationMessage], A
             text = json.dumps({"tool_result": result}, ensure_ascii=False)
             history.append(ConversationMessage("user", text))
     return bounded_history(history), aliases
+
+
+def _deferred_note(
+    questions: Sequence[ClarificationQuestion], aliases: Aliases
+) -> ConversationMessage:
+    """Contexte serveur : les questions laissées sans réponse par le message libre qui suit."""
+    note = {
+        "questions_sans_reponse": [
+            {"field": q.field, "prompt": q.prompt, "options": q.options} for q in questions
+        ],
+        "consigne": (
+            "Le message suivant n'a pas répondu par la carte. S'il répond à ces questions, "
+            "utilise sa réponse ; sinon repose-les avec ask_user ou réponds en texte."
+        ),
+    }
+    text = json.dumps({"contexte_serveur": note}, ensure_ascii=False)
+    return ConversationMessage("user", aliases.apply(mask_for_model(text)))
+
+
+def _read_summary(results: Sequence[ToolResult]) -> str:
+    """Comptes d'une ronde, calculés ici : le modèle n'a pas à les recompter (ni à les inventer).
+    Les lectures au-delà de `MAX_READS_PER_ROUND` sont les seules non interrogées."""
+    skipped = max(0, len(results) - MAX_READS_PER_ROUND)
+    failed = sum(r.is_error for r in results) - skipped
+    counts = {
+        "demandees": len(results),
+        "lues": len(results) - failed - skipped,
+        "en_erreur": failed,
+        "non_interrogees": skipped,
+    }
+    note = (
+        "Comptes exacts calculés par Foreman ; n'annonce aucune donnée qu'aucune lecture "
+        "n'a renvoyée."
+    )
+    return json.dumps({"bilan_lectures": counts, "consigne": note}, ensure_ascii=False)
+
+
+def _read_error_code(code: str) -> ReadErrorCode:
+    """Code de la gateway, ou `internal_error` s'il sort de la liste fermée."""
+    return cast(ReadErrorCode, code) if code in get_args(ReadErrorCode) else "internal_error"
 
 
 def model_history(events: Sequence[AnyEvent]) -> list[ConversationMessage]:
@@ -360,6 +411,9 @@ class TurnService:
             updated = with_status(questions, answer.question_id, "answered", answer.value)
             await self._projects.set_open_questions(project_id, updated)
             await self._emit(project_id, turn_id, card_of(round_of(answer.question_id), updated))
+            superseded: list[ClarificationQuestion] = []
+        else:
+            superseded = await self._defer_open_questions(project_id, turn_id)
         limits = self._planner.catalog.policy.budgets.per_turn
         meter = TurnMeter(limits, self._prices, self._clock)
         history: list[ConversationMessage] | None = None
@@ -374,6 +428,9 @@ class TurnService:
                 async with asyncio.timeout(min(self._provider_timeout_s, remaining)):
                     if history is None:
                         history, aliases = await self._history(project_id)
+                        if superseded:
+                            # Avant le dernier message : le modèle (et le replay) répondent à lui.
+                            history.insert(len(history) - 1, _deferred_note(superseded, aliases))
                     raw = await self._provider.complete(history)
                     raw = replace(
                         raw,
@@ -390,6 +447,10 @@ class TurnService:
                     return
                 logger.exception("provider_failed project=%s turn=%s", project_id, turn_id)
                 await self._fail(project_id, turn_id, "internal_error")
+                return
+            except LlmNotConfigured:
+                logger.warning("llm_not_configured project=%s turn=%s", project_id, turn_id)
+                await self._fail(project_id, turn_id, "llm_not_configured")
                 return
             except Exception:
                 logger.exception("provider_failed project=%s turn=%s", project_id, turn_id)
@@ -441,16 +502,37 @@ class TurnService:
             ]
             history.append(
                 ConversationMessage(
-                    "user", canonical_json(payload).decode("utf-8"), tool_results=results
+                    "user",
+                    canonical_json(payload).decode("utf-8"),
+                    tool_results=results,
+                    summary=_read_summary(results),
                 )
             )
-        await self._emit(project_id, turn_id, MessageData(role="assistant", text=reply.text))
+        if reply.text.strip():  # pas de bulle vide : un échec s'explique par son événement `error`
+            await self._emit(project_id, turn_id, MessageData(role="assistant", text=reply.text))
         for call in reply.tool_calls:
             failure = await self._apply(request.user_id, project_id, turn_id, call)
             if failure is not None:
                 await self._fail(project_id, turn_id, failure)
                 return
         await self._emit(project_id, turn_id, TurnStatusData(status="completed"))
+
+    async def _defer_open_questions(
+        self, project_id: UUID, turn_id: UUID
+    ) -> list[ClarificationQuestion]:
+        """Un message libre passe outre les questions ouvertes : elles sont reportées (sinon une
+        question requise bloquerait tout plan) et rendues au modèle, qui reste seul juge."""
+        questions = await self._projects.get_open_questions(project_id)
+        pending = [q for q in questions if q.status == "open"]
+        if not pending:
+            return []
+        updated = list(questions)
+        for question in pending:
+            updated = with_status(updated, question.id, "deferred")
+        await self._projects.set_open_questions(project_id, updated)
+        for round_ in sorted({round_of(q.id) for q in pending}):
+            await self._emit(project_id, turn_id, card_of(round_, updated))
+        return pending
 
     def _only_reads(self, calls: Sequence[ToolCall]) -> bool:
         tools, connectors = self._planner.catalog.tools, self._planner.catalog.connectors
@@ -476,18 +558,22 @@ class TurnService:
         results: list[ToolResult] = []
         missing_tool: str | None = None
         for i, call in enumerate(calls):
-            error: str | None = None
+            error: ReadErrorCode | None = None
             output: object = None
+            read_call = ReadCall(
+                project_id, user_id, call.name, cast(Mapping[str, JsonValue], call.arguments)
+            )
             if i >= MAX_READS_PER_ROUND:
                 error = "limit_reached"
+                await self._gateway.refuse_read(read_call, "limit_reached")
+                logger.warning(
+                    "read_refused project=%s turn=%s code=%s", project_id, turn_id, error
+                )
             else:
                 try:
-                    params = cast(Mapping[str, JsonValue], call.arguments)
-                    output = await self._gateway.read(
-                        ReadCall(project_id, user_id, call.name, params)
-                    )
+                    output = await self._gateway.read(read_call)
                 except (CallDenied, CallFailed) as refused:
-                    error = refused.code
+                    error = _read_error_code(refused.code)
                     if error == "permission_missing" and missing_tool is None:
                         missing_tool = call.name
                     logger.warning(
@@ -496,7 +582,7 @@ class TurnService:
             await self._emit(
                 project_id,
                 turn_id,
-                ToolCallData(tool=call.name, outcome="error" if error else "ok"),
+                ToolCallData(tool=call.name, outcome="error" if error else "ok", code=error),
             )
             raw = canonical_json({"error": error} if error else output).decode("utf-8")
             results.append(
@@ -564,7 +650,7 @@ class TurnService:
             round_, new = self._rules.ask(arguments, existing)
         except (ValidationError, ClarificationRefused):
             logger.warning("invalid_ask_user project=%s turn=%s", project_id, turn_id)
-            return "invalid_plan"
+            return "invalid_ask_user"
         await self._projects.set_open_questions(project_id, [*existing, *new])
         await self._emit(project_id, turn_id, card_of(round_, new))
         return None
