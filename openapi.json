@@ -3546,6 +3546,7 @@
     },
     "/api/admin/integrations/{connector}/credentials": {
       "delete": {
+        "description": "Connecteur OAuth : d\u00e9connexion (suppression locale puis r\u00e9vocation chez le\nfournisseur au mieux) ; l'application OAuth saisie est conserv\u00e9e.",
         "operationId": "revoke_credentials_api_admin_integrations__connector__credentials_delete",
         "parameters": [
           {
@@ -3727,7 +3728,7 @@
     },
     "/api/admin/integrations/{connector}/oauth/callback": {
       "get": {
-        "description": "Retour du fournisseur : redirigera vers `/admin`, sans \u00e9cho de ses param\u00e8tres.",
+        "description": "Retour du fournisseur : redirige vers `/admin`, sans \u00e9cho de ses param\u00e8tres.",
         "operationId": "oauth_callback_api_admin_integrations__connector__oauth_callback_get",
         "parameters": [
           {
@@ -3746,6 +3747,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 1024,
                   "type": "string"
                 },
                 {
@@ -3762,6 +3764,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 128,
                   "type": "string"
                 },
                 {
@@ -3778,6 +3781,7 @@
             "schema": {
               "anyOf": [
                 {
+                  "maxLength": 128,
                   "type": "string"
                 },
                 {
@@ -3842,7 +3846,7 @@
             },
             "description": "Requ\u00eate invalide"
           },
-          "501": {
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3850,7 +3854,7 @@
                 }
               }
             },
-            "description": "Pas encore impl\u00e9ment\u00e9"
+            "description": "Trop de demandes (`too_many_requests`)"
           },
           "503": {
             "content": {
@@ -3872,6 +3876,7 @@
     },
     "/api/admin/integrations/{connector}/oauth/client": {
       "put": {
+        "description": "Application OAuth du fournisseur : le secret est en \u00e9criture seule.",
         "operationId": "set_oauth_client_api_admin_integrations__connector__oauth_client_put",
         "parameters": [
           {
@@ -3948,7 +3953,7 @@
             },
             "description": "Requ\u00eate invalide"
           },
-          "501": {
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3956,7 +3961,7 @@
                 }
               }
             },
-            "description": "Pas encore impl\u00e9ment\u00e9"
+            "description": "Trop de demandes (`too_many_requests`)"
           },
           "503": {
             "content": {
@@ -3978,6 +3983,7 @@
     },
     "/api/admin/integrations/{connector}/oauth/start": {
       "post": {
+        "description": "URL d'autorisation, li\u00e9e \u00e0 cette session. 409 si l'application OAuth manque.",
         "operationId": "start_oauth_api_admin_integrations__connector__oauth_start_post",
         "parameters": [
           {
@@ -4051,7 +4057,7 @@
             },
             "description": "Requ\u00eate invalide"
           },
-          "501": {
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4059,7 +4065,7 @@
                 }
               }
             },
-            "description": "Pas encore impl\u00e9ment\u00e9"
+            "description": "Trop de demandes (`too_many_requests`)"
           },
           "503": {
             "content": {

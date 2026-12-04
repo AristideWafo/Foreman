@@ -55,7 +55,11 @@ export interface paths {
          */
         put: operations["set_credentials_api_admin_integrations__connector__credentials_put"];
         post?: never;
-        /** Revoke Credentials */
+        /**
+         * Revoke Credentials
+         * @description Connecteur OAuth : déconnexion (suppression locale puis révocation chez le
+         *     fournisseur au mieux) ; l'application OAuth saisie est conservée.
+         */
         delete: operations["revoke_credentials_api_admin_integrations__connector__credentials_delete"];
         options?: never;
         head?: never;
@@ -71,7 +75,7 @@ export interface paths {
         };
         /**
          * Oauth Callback
-         * @description Retour du fournisseur : redirigera vers `/admin`, sans écho de ses paramètres.
+         * @description Retour du fournisseur : redirige vers `/admin`, sans écho de ses paramètres.
          */
         get: operations["oauth_callback_api_admin_integrations__connector__oauth_callback_get"];
         put?: never;
@@ -90,7 +94,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Oauth Client */
+        /**
+         * Set Oauth Client
+         * @description Application OAuth du fournisseur : le secret est en écriture seule.
+         */
         put: operations["set_oauth_client_api_admin_integrations__connector__oauth_client_put"];
         post?: never;
         delete?: never;
@@ -108,7 +115,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start Oauth */
+        /**
+         * Start Oauth
+         * @description URL d'autorisation, liée à cette session. 409 si l'application OAuth manque.
+         */
         post: operations["start_oauth_api_admin_integrations__connector__oauth_start_post"];
         delete?: never;
         options?: never;
@@ -2415,8 +2425,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas encore implémenté */
-            501: {
+            /** @description Trop de demandes (`too_many_requests`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2502,8 +2512,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas encore implémenté */
-            501: {
+            /** @description Trop de demandes (`too_many_requests`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2587,8 +2597,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Pas encore implémenté */
-            501: {
+            /** @description Trop de demandes (`too_many_requests`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

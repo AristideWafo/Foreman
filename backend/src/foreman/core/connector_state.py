@@ -70,6 +70,11 @@ class ConnectorStore(Protocol):
         `model.set` n'altère que l'audit."""
         ...
 
+    async def save_refusal(self, connector: str, reason: str, actor: UUID) -> None:
+        """Retour OAuth refusé : audit `oauth.refused` seul (`reason` : code d'une liste fermée),
+        l'état du connecteur ne change pas."""
+        ...
+
     async def mark_reauth(self, connector: str) -> None:
         """L'autorisation OAuth n'est plus valable : statut `reauth_required`, droits effacés +
         audit `oauth.reauth_required` au nom du système (aucun utilisateur n'agit)."""

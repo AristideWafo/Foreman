@@ -96,6 +96,15 @@ class PostgresConnectorStore:
             connector, declared, actor, action, {"jetons": sorted(secret_refs)}, values
         )
 
+    async def save_refusal(self, connector: str, reason: str, actor: UUID) -> None:
+        try:
+            async with self._engine.begin() as conn:
+                detail = {"connecteur": connector, "raison": reason}
+                await _audit(conn, actor, "oauth.refused", detail)
+        except SQLAlchemyError as exc:
+            log_failure("connectors.oauth.refused", exc)
+            raise StoreError("stockage indisponible") from None
+
     async def mark_reauth(self, connector: str) -> None:
         stmt = (
             sa.update(_C)
