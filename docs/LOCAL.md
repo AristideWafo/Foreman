@@ -1,0 +1,41 @@
+# Lancer Foreman sur son poste (sans la base du serveur)
+
+Depuis la racine du dépôt. Construire d'abord le front : `make install && (cd frontend && pnpm build)`.
+
+## Mode démo (mémoire)
+
+Rien à configurer. Tout est perdu à l'arrêt, GitLab est simulé, le modèle est rejoué : les réponses sont
+pré-enregistrées et ne correspondent pas à votre demande. Pas de saisie de clé ni de jeton.
+
+    cd backend
+    CI=1 FOREMAN_CATALOG_DIR=../catalog FOREMAN_STATIC_DIR=../frontend/dist \
+      uv run uvicorn foreman.surfaces.web.app:create_app --factory --port 8000
+
+Ouvrir http://localhost:8000.
+
+## Mode complet avec Supabase (non testé)
+
+1. Créer un projet Supabase en région européenne et **désactiver la Data API** (Foreman n'en a pas besoin).
+2. Bouton « Connect », **Session pooler** (port 5432). Pas le port 6543 : Foreman utilise des verrous de session.
+3. Créer `.env.local` à la racine (ignoré par git) :
+
+        FOREMAN_DATABASE_URL=postgresql+psycopg://postgres.<ref>:<mot-de-passe>@<hote>:5432/postgres?sslmode=require
+        FOREMAN_SECRETS_KEY_FILE=<chemin absolu hors du dépôt>/master.key
+        FOREMAN_AUTH_MODE=session
+        FOREMAN_PUBLIC_URL=http://localhost:8000
+        FOREMAN_COOKIE_SECURE=0
+        FOREMAN_CATALOG_DIR=../catalog
+        FOREMAN_STATIC_DIR=../frontend/dist
+
+   Encoder les caractères spéciaux du mot de passe dans l'URL.
+4. Créer l'administrateur puis démarrer (les migrations passent au démarrage) :
+
+        cd backend
+        uv run --env-file ../.env.local foreman admin create --email vous@exemple.com
+        uv run --env-file ../.env.local uvicorn foreman.surfaces.web.app:create_app --factory --port 8000
+
+**Sauvegarder `master.key`** : sans elle, les jetons enregistrés sont illisibles. `FOREMAN_COOKIE_SECURE=0` est
+réservé au poste local.
+
+À vérifier au premier lancement : Foreman passe `statement_timeout` en option de connexion, ce que le pooler
+pourrait ignorer ou refuser.

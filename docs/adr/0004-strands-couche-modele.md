@@ -1,6 +1,6 @@
 # ADR 0004 — Strands Agents comme couche modèle, la gateway reste le seul chemin
 
-**Statut** : proposé (relecture du propriétaire en attente — ticket #345)
+**Statut** : à remplacer par l’ADR 0006 (proposée).
 
 ## Contexte
 
