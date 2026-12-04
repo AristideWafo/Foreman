@@ -36,8 +36,25 @@ def test_no_mcp_outside_the_gateway() -> None:
     assert not found, f"MCP interdit (ADR 0003) : {found}"
 
 
-def test_strands_is_only_a_model_layer() -> None:
-    """ADR 0004 : ni boucle d'agent ni outils Strands ; seuls les modèles (`strands.models`)."""
-    pattern = re.compile(r"^\s*(import\s+strands\b(?!\.models)|from\s+strands(?!\.models)\b)", re.M)
+def test_only_the_strands_integration_builds_an_agent() -> None:
+    """ADR 0006 : `strands.Agent`, hooks et outils seulement dans `integrations/strands` ; `core` et
+    les autres couches n'importent pas Strands."""
+    pattern = re.compile(r"^\s*(import|from)\s+strands\b", re.M)
+    inside = SRC / "integrations" / "strands"
+    found = [
+        p.name
+        for p in SRC.rglob("*.py")
+        if inside not in p.parents and pattern.search(p.read_text())
+    ]
+    assert not found, f"Strands hors de integrations/strands : {found}"
+
+
+def test_strands_never_gets_a_raw_mcp_tool_nor_its_tool_decorator() -> None:
+    """La gateway reste le seul chemin : outils écrits à la main, ni `@tool` ni `MCPClient`."""
+    pattern = re.compile(
+        r"^\s*@tool\b|MCPClient|strands\.tools\.mcp|strands_tools|"
+        r"from\s+strands(\.tools)?\s+import\s+[^\n]*\btool\b",
+        re.M,
+    )
     found = [p.name for p in SRC.rglob("*.py") if pattern.search(p.read_text())]
-    assert not found, f"seul strands.models est permis (ADR 0004) : {found}"
+    assert not found, f"outils Strands interdits (ADR 0006) : {found}"

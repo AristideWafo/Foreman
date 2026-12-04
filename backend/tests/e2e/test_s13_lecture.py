@@ -11,10 +11,11 @@ import pytest
 from s13_run import run_s13
 
 from foreman.core.planning import Planner
-from foreman.core.ports import ModelReply, ToolCall
+from foreman.core.ports import ToolCall
 from foreman.core.turn import TurnRequest, TurnService
 from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
+from support import ModelReply, loop_for
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +34,7 @@ async def test_s13_one_question_one_read_one_text_answer() -> None:
     assert [(a.rule_id, a.decision) for a in audit] == [("R1-lecture", "executed")]
 
 
-class ScriptedProvider:
+class OneReply:
     def __init__(self, reply: ModelReply) -> None:
         self.reply = reply
 
@@ -69,7 +70,7 @@ async def play(
     slow = SlowReads(state.gateway, clock, read_cost_s)
     log, project_id = InMemoryEventLog(), (await state.projects.create("P")).id
     service = TurnService(
-        ScriptedProvider(reply),
+        loop_for(OneReply(reply)),
         log,
         Planner(catalog, stores.plans, stores.registry),
         InMemoryProjectStore(),

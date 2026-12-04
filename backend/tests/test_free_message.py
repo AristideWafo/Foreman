@@ -5,11 +5,11 @@ from collections.abc import Sequence
 from typing import Any
 
 from foreman.core.events import ERROR_MESSAGES, ClarificationQuestion
-from foreman.core.ports import ConversationMessage, ModelReply, ToolCall
+from foreman.core.ports import ConversationMessage, ToolCall
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import TurnRequest, TurnService
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
-from support import NoReads, make_planner
+from support import ModelReply, NoReads, loop_for, make_planner
 
 ENVIRONMENT_QUESTION = ClarificationQuestion(
     id="q1-1",
@@ -45,7 +45,7 @@ async def _play(provider: Any, message: str, questions: list[ClarificationQuesti
     log, projects = InMemoryEventLog(), InMemoryProjectStore()
     project_id = (await projects.create("p")).id
     await projects.set_open_questions(project_id, questions)
-    service = TurnService(provider, log, make_planner(), projects, NoReads())
+    service = TurnService(loop_for(provider), log, make_planner(), projects, NoReads())
     await service.run(TurnRequest(DEV_USER_ID, project_id, message), service.begin(project_id))
     return [e.model_dump(mode="json") for e in await log.read_after(project_id, 0)]
 
