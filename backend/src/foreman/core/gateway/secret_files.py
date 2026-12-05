@@ -31,12 +31,23 @@ _FORBIDDEN: Final = (
     "*.tfstate",
     "*.tfstate.*",
     "*.tfvars",
+    "*.tfvars.json",
+    ".envrc",
+    "credentials*.json",
+    "secrets.yml",
+    "secrets.yaml",
+    "kubeconfig",
+    "*.ppk",
+    "*.jks",
+    "id_dsa*",
 )
 
 
 def _secret_name(path: str) -> bool:
-    name = path.replace("\\", "/").rstrip("/ \t").rsplit("/", 1)[-1].strip().lower()
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in _FORBIDDEN)
+    parts = [p.strip().lower() for p in path.replace("\\", "/").rstrip("/ \t").split("/")]
+    if ".env" in parts[:-1]:  # tout fichier d'un dossier `.env/`
+        return True
+    return any(fnmatch.fnmatchcase(parts[-1], pattern) for pattern in _FORBIDDEN)
 
 
 def reads_secret_file(params: Mapping[str, JsonValue]) -> bool:

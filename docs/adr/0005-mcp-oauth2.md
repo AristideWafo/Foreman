@@ -55,6 +55,7 @@ création ; un projet existant hors du registre du projet Foreman est refusé (`
 
 **Risque accepté** : Foreman peut créer un projet dans un groupe du référentiel où le compte n'est pas Owner, si son
 rôle GitLab le permet. Le référentiel devient une pièce de sécurité : toute modification se relit comme du code.
+Le référentiel n'est pas cloisonné par équipe : toute équipe peut créer dans tout groupe listé.
 
 ## Conséquences
 

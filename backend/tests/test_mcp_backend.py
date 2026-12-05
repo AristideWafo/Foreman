@@ -6,7 +6,7 @@ import pytest
 from pydantic import JsonValue, ValidationError
 
 from foreman.bootstrap.provider import read_tool_definitions
-from foreman.core.catalog import MCP_WRITES, McpWrite, ToolDefinition
+from foreman.core.catalog import MCP_READS, MCP_WRITES, McpWrite, ToolDefinition
 from foreman.core.gateway.errors import CallDenied
 from foreman.core.gateway.port import ReadCall
 from foreman.core.ports import AdapterResult
@@ -74,3 +74,15 @@ async def test_the_only_mcp_write_is_frozen_closed_and_never_reachable_from_the_
         call = ReadCall(project, DEV_USER_ID, "gitlab.create_project", {"parent_group_id": BACKEND})
         await world.gateway.read(call)
     assert denied.value.code == "policy_denied" and world.gitlab.calls == 0
+
+
+def test_a_remote_write_cannot_be_declared_as_a_read() -> None:
+    reads = [
+        t for t in real_catalog().tools.values() if t.backend == "mcp" and t.tool_class == "read"
+    ]
+    # Table figée sur les outils réels : ni plus, ni moins.
+    assert {t.tool: t.mcp_tool for t in reads} == dict(MCP_READS)
+    declared = real_catalog().tools["gitlab.list_pipelines"].model_dump(by_alias=True)
+    for change in ({"mcp_tool": "delete_pipeline"}, {"tool": "gitlab.list_tags"}):
+        with pytest.raises(ValidationError, match="MCP_READS"):
+            ToolDefinition.model_validate({**declared, **change})

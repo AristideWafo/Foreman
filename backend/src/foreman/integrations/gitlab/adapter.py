@@ -232,6 +232,9 @@ class RealGitLab:
             raise gitlab_error("outil non fourni par ce connecteur")
         if tool == "gitlab.create_project":
             return await self._create_project(name, params)
+        # Refus AVANT tout appel : un outil sans traitement prévu n'atteint jamais le serveur.
+        if tool not in {*_CURSOR_LISTS, *_PAGE_LISTS, "gitlab.get_project", "gitlab.read_file"}:
+            raise gitlab_error("outil non fourni par ce connecteur")
         args = dict(params)
         if tool in _CURSOR_LISTS:
             args.setdefault("first", PAGE_SIZE)
@@ -253,9 +256,7 @@ class RealGitLab:
         if tool == "gitlab.get_project":
             nested = data.get("project") if isinstance(data, dict) else None
             return AdapterResult(output=_shape(nested or data, _DETAIL))
-        if tool == "gitlab.read_file":
-            return AdapterResult(output=_file(data, args))
-        raise gitlab_error("outil non fourni par ce connecteur")
+        return AdapterResult(output=_file(data, args))
 
     async def _create_project(self, save: str, params: Mapping[str, JsonValue]) -> AdapterResult:
         """Parent du référentiel, chemin vérifié, lecture, puis `save_project`.

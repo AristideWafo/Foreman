@@ -61,6 +61,18 @@ MCP_WRITES: Final[Mapping[str, McpWrite]] = {
         "save_project", frozenset({"parent_group_id", "name", "path", "boilerplate"})
     ),
 }
+# Liste FERMÉE des lectures MCP (figée par test). La classe `read` d'un YAML ne prouve rien : un
+# outil distant qui écrit, déclaré `read`, serait appelable depuis le chat sans approbation.
+MCP_READS: Final[Mapping[str, str]] = {
+    "gitlab.get_project": "get_project",
+    "gitlab.list_branches": "list_branches",
+    "gitlab.list_groups": "list_groups",
+    "gitlab.list_issues": "list_work_items",
+    "gitlab.list_merge_requests": "list_merge_requests",
+    "gitlab.list_pipelines": "list_pipelines",
+    "gitlab.list_projects": "list_projects",
+    "gitlab.read_file": "get_repository_file",
+}
 Purpose = Literal["resume", "rollback_own", "remediation"]
 SkillStatus = Literal["draft", "published"]
 
@@ -344,6 +356,8 @@ class ToolDefinition(_Strict):
             return
         if self.tool_class != "read":
             self._check_mcp_write()
+        elif MCP_READS.get(self.tool) != self.mcp_tool:
+            raise ValueError("lecture MCP absente de la table fermée MCP_READS")
         # La gateway projette la sortie MCP sur `output:` : une forme inconnue écarterait tout.
         if not output_shape_ok(self.output):
             raise ValueError("output: forme non reconnue (obligatoire avec backend mcp)")
