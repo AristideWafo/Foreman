@@ -1,4 +1,4 @@
-"""S11 sur PostgreSQL avec redémarrage : le registre durable évite le doublon (étapes 1 à 4).
+"""S11 sur PostgreSQL avec redémarrage : le registre durable évite le doublon (étapes 1 à 3).
 
 Le faux GitLab n'est pas durable alors qu'un vrai GitLab l'est : les MÊMES instances d'adaptateurs
 traversent le redémarrage (nouvelle `App`, même base) et tiennent le rôle du fournisseur.
@@ -20,18 +20,16 @@ from s01_run import DEV_HEADERS, configure_web
 from s11_run import play_round, snapshot_fakes
 
 
-async def test_the_same_request_after_a_restart_reuses_the_six_resources(
+async def test_the_same_request_after_a_restart_reuses_the_three_resources(
     blank_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(ENV_DATABASE_URL, blank_database_url)
     real_build = adapters.build_adapters
     shared: dict[str, object] = {}
 
-    def same_adapters(catalog, store, *, durable_registry=False, force_fake=False):  # type: ignore[no-untyped-def]
+    def same_adapters(catalog, store, **kwargs):  # type: ignore[no-untyped-def]
         if not shared:
-            shared.update(
-                real_build(catalog, store, durable_registry=durable_registry, force_fake=force_fake)
-            )
+            shared.update(real_build(catalog, store, **kwargs))
         return dict(shared)
 
     monkeypatch.setattr(adapters, "build_adapters", same_adapters)
@@ -49,7 +47,7 @@ async def test_the_same_request_after_a_restart_reuses_the_six_resources(
         one = await play_round(client, first, project)
         registry = await first.stores.registry.list_for_project(project)
         fakes = snapshot_fakes(first)
-    assert len(registry) == 6
+    assert len(registry) == 3
 
     second = configure_web()  # redémarrage : nouvelle App, même base, mêmes adaptateurs
     app = create_app(second)
@@ -66,7 +64,7 @@ async def test_the_same_request_after_a_restart_reuses_the_six_resources(
     assert two.plan.plan_hash != one.plan.plan_hash and two.plan.plan_id != one.plan.plan_id
     final = [e.data for e in two.events if e.type == "card" and e.data.kind == "execution"][-1]
     assert final.state == "succeeded"
-    assert len(final.resources) == 6 and all(r.reused for r in final.resources)
+    assert len(final.resources) == 3 and all(r.reused for r in final.resources)
     key = lambda r: (r.provider, r.resource_type, r.external_id)  # noqa: E731
     assert sorted(map(key, again)) == sorted(map(key, registry))
     assert {k: v for k, v in after.items() if k != "runs"} == {

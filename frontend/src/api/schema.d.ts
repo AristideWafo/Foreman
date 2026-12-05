@@ -55,8 +55,53 @@ export interface paths {
          */
         put: operations["set_credentials_api_admin_integrations__connector__credentials_put"];
         post?: never;
-        /** Revoke Credentials */
+        /**
+         * Revoke Credentials
+         * @description Connecteur OAuth : déconnexion (suppression locale puis révocation chez le
+         *     fournisseur au mieux) ; le client enregistré est conservé.
+         */
         delete: operations["revoke_credentials_api_admin_integrations__connector__credentials_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/{connector}/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Oauth Callback
+         * @description Retour du fournisseur : redirige vers `/admin`, sans écho de ses paramètres.
+         */
+        get: operations["oauth_callback_api_admin_integrations__connector__oauth_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/integrations/{connector}/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Oauth
+         * @description URL d'autorisation, liée à cette session. La première fois, enregistre le client chez le
+         *     fournisseur. Un échec est expliqué par `oauth.error` dans la liste des intégrations.
+         */
+        post: operations["start_oauth_api_admin_integrations__connector__oauth_start_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1205,6 +1250,12 @@ export interface components {
         /** IntegrationView */
         IntegrationView: {
             /**
+             * Auth
+             * @default token
+             * @enum {string}
+             */
+            auth: "token" | "oauth";
+            /**
              * Availability
              * @default available
              * @enum {string}
@@ -1223,13 +1274,14 @@ export interface components {
             /** Last Probe At */
             last_probe_at?: string | null;
             llm?: components["schemas"]["LlmView"] | null;
+            oauth?: components["schemas"]["OAuthView"] | null;
             /** Rights */
             rights: components["schemas"]["RightView"][];
             /**
              * Status
              * @enum {string}
              */
-            status: "ok" | "incomplete" | "revoked" | "unprobed";
+            status: "ok" | "incomplete" | "revoked" | "reauth_required" | "unprobed";
             /** Tokens */
             tokens: components["schemas"]["TokenView"][];
         };
@@ -1456,6 +1508,18 @@ export interface components {
              * Format: uuid
              */
             team_id: string;
+        };
+        /** OAuthStartResponse */
+        OAuthStartResponse: {
+            /** Authorize Url */
+            authorize_url: string;
+        };
+        /** OAuthView */
+        OAuthView: {
+            /** Connected As */
+            connected_as?: string | null;
+            /** Error */
+            error?: ("registration_disabled" | "registration_refused" | "registration_throttled" | "metadata_refused" | "unavailable") | null;
         };
         /**
          * PermissionCardData
@@ -1807,7 +1871,7 @@ export interface components {
              * @description Cause fermée d'une lecture en erreur
              * @default null
              */
-            code: ("unknown_context" | "unknown_tool" | "invalid_params" | "policy_denied" | "approval_required" | "plan_not_approved" | "plan_hash_mismatch" | "call_differs_from_step" | "environment_mismatch" | "scope_violation" | "budget_exceeded" | "stale_lease" | "step_not_ready" | "call_in_progress" | "permission_missing" | "timeout" | "foreign_resource" | "adapter_error" | "adapter_defect" | "invalid_output" | "storage_unavailable" | "internal_error" | "limit_reached") | null;
+            code: ("unknown_context" | "unknown_tool" | "invalid_params" | "policy_denied" | "approval_required" | "plan_not_approved" | "plan_hash_mismatch" | "call_differs_from_step" | "environment_mismatch" | "scope_violation" | "budget_exceeded" | "stale_lease" | "step_not_ready" | "call_in_progress" | "permission_missing" | "timeout" | "foreign_resource" | "rate_limited" | "adapter_error" | "adapter_defect" | "invalid_output" | "storage_unavailable" | "internal_error" | "limit_reached") | null;
             /**
              * Outcome
              * @enum {string}
@@ -2244,6 +2308,178 @@ export interface operations {
             };
             /** @description Requête invalide */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capacité atteinte */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    oauth_callback_api_admin_integrations__connector__oauth_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path: {
+                connector: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Non authentifié (`unauthenticated`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Droits insuffisants ou CSRF (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Introuvable ou mode `session` inactif */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `last_admin`, `last_team_admin`, `invalid_invitation` ou `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Requête invalide */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop de demandes (`too_many_requests`) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Capacité atteinte */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_oauth_api_admin_integrations__connector__oauth_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthStartResponse"];
+                };
+            };
+            /** @description Non authentifié (`unauthenticated`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Droits insuffisants ou CSRF (`forbidden`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Introuvable ou mode `session` inactif */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Le fournisseur ne permet pas la connexion */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Requête invalide */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Trop de demandes (`too_many_requests`) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

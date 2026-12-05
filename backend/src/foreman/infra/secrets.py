@@ -4,9 +4,12 @@ Le texte clair n'existe que dans `seal`/`open_sealed`. Les stores (mémoire ici,
 `infra/db/secrets.py`) ne gardent que `SealedSecret`.
 """
 
+import asyncio
 import hashlib
 import os
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,7 +17,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import SecretStr
 
-from foreman.core.secrets import SecretError
+from foreman.core.secrets import LOCK_TIMEOUT_S, SecretError
 
 KEY_BYTES = 32
 NONCE_BYTES = 12
@@ -74,9 +77,22 @@ def open_sealed(ring: Keyring, secret_id: str, kind: str, row: SealedSecret) -> 
 class InMemorySecretStore:
     """Fake nommé pour les tests : mêmes règles de chiffrement que la production."""
 
-    def __init__(self, ring: Keyring) -> None:
+    def __init__(self, ring: Keyring, *, lock_timeout_s: float = LOCK_TIMEOUT_S) -> None:
         self.ring = ring
         self.rows: dict[str, tuple[str, SealedSecret]] = {}  # id -> (kind, ligne chiffrée)
+        self.lock_timeout_s = lock_timeout_s
+        self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+    @asynccontextmanager
+    async def lock(self, secret_id: str) -> AsyncIterator[asyncio.Timeout]:
+        held = self._locks[secret_id]
+        async with asyncio.timeout(self.lock_timeout_s):
+            await held.acquire()
+        try:
+            async with asyncio.timeout(self.lock_timeout_s) as hold:
+                yield hold
+        finally:
+            held.release()
 
     async def put(self, secret_id: str, kind: str, value: SecretStr, *, created_by: str) -> None:
         self.rows[secret_id] = (kind, seal(self.ring, secret_id, kind, value))

@@ -1,28 +1,29 @@
 ---
 name: gitlab-project-creation
-version: 1
+version: 2
 status: draft
-description: Choisir le groupe GitLab, nommer les dépôts front et back et les initialiser depuis le boilerplate de l'équipe.
-tools: [gitlab.create_group, gitlab.create_project]
+description: Choisir le groupe GitLab existant, nommer les dépôts front et back et les créer selon les conventions de l'équipe.
+tools: [gitlab.create_project]
 ---
 
 # Objectif
-Créer la structure GitLab d'un projet selon les conventions de l'équipe.
+Créer les dépôts d'un projet dans des groupes GitLab existants, selon les conventions de l'équipe.
 
 # Instructions
 0. Si l'environnement ou la stack manquent (`referentiels/project-schema.yaml`), appeler `ask_user`
    avant tout plan : ne jamais les deviner, ne proposer aucun plan tant que la réponse manque.
-1. Lire `referentiels/gitlab-groups.yaml` pour trouver le groupe parent de l'équipe.
-2. Planifier un groupe `<slug>` sous ce parent, puis deux sous-groupes `frontend` et `backend`.
-3. Planifier un dépôt par sous-groupe depuis le boilerplate correspondant à la stack
-   (`referentiels/boilerplates.yaml`) : `<slug>-api` dans `backend`, `<slug>-web` dans `frontend`.
+1. Lire `referentiels/gitlab-groups.yaml` : c'est la liste fermée des groupes de l'équipe.
+2. Vérifier par lecture que les groupes attendus existent. S'il en manque un, ne rien planifier :
+   appeler `ask_user` pour demander qu'il soit créé à la main sur GitLab.
+3. Planifier un dépôt par partie de la stack (`referentiels/boilerplates.yaml`) : `<slug>-api` dans
+   le groupe `backend`, `<slug>-web` dans le groupe `frontend`.
 4. Réutiliser les mêmes paramètres pour une étape rejouée : la création lit d'abord, puis crée.
 5. Présenter le plan au développeur avant toute création.
 
 # Règles
-- Ne jamais choisir un groupe au hasard : si le référentiel est ambigu, poser la question.
-- Ne jamais écrire hors du groupe racine de la plateforme.
+- Ne jamais choisir un groupe hors du référentiel ; s'il est ambigu, poser la question.
+- Foreman ne crée ni ne supprime de groupe.
 - Ne jamais afficher ni demander la valeur d'un secret.
 
 # Résultat attendu
-URL des groupes et dépôts, statut de chaque étape.
+URL des dépôts, statut de chaque étape.

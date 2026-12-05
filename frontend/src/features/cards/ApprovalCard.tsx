@@ -42,6 +42,13 @@ function Decision({ card, projectId }: { card: ApprovalCardData; projectId: stri
   );
 }
 
+/** La raison dépend de la règle : un plan en staging peut aussi demander un administrateur (R8). */
+function reason(ruleId: string): string {
+  if (ruleId === "R7-ecriture-production") return "Ce plan vise la production";
+  if (ruleId === "R8-irreversible") return "Ce plan contient une action irréversible";
+  return "Ce plan demande un accord renforcé";
+}
+
 /** Demande d'approbation administrateur : le serveur décide, le rôle de `/api/me` ne sert qu'à montrer les boutons. */
 export function ApprovalCard({ card, projectId }: { card: ApprovalCardData; projectId: string }) {
   const me = useMe();
@@ -78,7 +85,7 @@ export function ApprovalCard({ card, projectId }: { card: ApprovalCardData; proj
       <CardHeading
         icon={<ShieldCheckIcon aria-hidden="true" />}
         title="Approbation administrateur"
-        description="Ce plan vise la production : un administrateur doit l'approuver."
+        description={`${reason(card.rule_id)} : un administrateur doit l'approuver.`}
       />
       <CardContent>
         <FactList

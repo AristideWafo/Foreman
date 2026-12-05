@@ -13,19 +13,18 @@ from foreman.core.ports import AdapterError, ForeignResource, ToolAdapter
 from foreman.core.references import resolve_params
 from foreman.core.turn import ProposePlanArguments
 from foreman.infra.file_catalog import catalog_dir_from_env, load_catalog
-from foreman.infra.replay_provider import ReplayProvider
 from foreman.infra.secrets import InMemorySecretStore, Keyring
 from foreman.integrations.dns.simulated import SimulatedDns
-from foreman.integrations.gitlab.simulated import SimulatedGitLab
+from foreman.integrations.gitlab.simulated import BACKEND_GROUP_ID, SimulatedGitLab
 from foreman.integrations.server.simulated import SimulatedServer
-from support import user
+from support import recorded_reply
 
-ROOT_PARENT = 1000
 NO_SECRETS = InMemorySecretStore(Keyring.of(os.urandom(32)))
-GROUP: dict[str, JsonValue] = {
-    "parent_group_id": ROOT_PARENT,
-    "name": "Safe Eat",
-    "path": "safe-eat",
+REPOSITORY: dict[str, JsonValue] = {
+    "parent_group_id": BACKEND_GROUP_ID,
+    "name": "safe-eat-api",
+    "path": "safe-eat-api",
+    "boilerplate": "go-api",
 }
 PLAYBOOK: dict[str, JsonValue] = {
     "environment": "staging",
@@ -48,54 +47,30 @@ def as_adapters() -> dict[str, ToolAdapter]:
 # --- GitLab -------------------------------------------------------------------------------------
 
 
-async def test_gitlab_replaying_the_same_key_creates_nothing_more() -> None:
-    gitlab = SimulatedGitLab()
-    first = await gitlab.execute("gitlab.create_group", GROUP, "k1")
-    again = await gitlab.execute("gitlab.create_group", GROUP, "k1")
-    assert again.output == first.output
-    assert len(managed(gitlab.groups)) == 1
-    sub: dict[str, JsonValue] = {
-        **GROUP,
-        "parent_group_id": first.output["group_id"],
-        "path": "api",
-    }
-    project = {**sub, "boilerplate": "go-api"}
-    repo1 = await gitlab.execute("gitlab.create_project", project, "k2")
-    repo2 = await gitlab.execute("gitlab.create_project", project, "k2")
-    assert repo2.output == repo1.output
-    assert len(managed(gitlab.projects)) == 1
-
-
-async def test_gitlab_state_is_inspectable_and_marked_as_managed() -> None:
-    gitlab = SimulatedGitLab()
-    result = await gitlab.execute("gitlab.create_group", GROUP, "k1")
-    group = gitlab.groups[int(str(result.output["group_id"]))]
-    assert group.full_path == "foreman-demo/safe-eat"
-    assert group.web_url == "https://gitlab.example.org/foreman-demo/safe-eat"
-    assert "managed-by=foreman" in group.description
-    assert result.output["web_url"] == group.web_url
-
-
-async def test_gitlab_concurrent_calls_for_the_same_group_create_one() -> None:
+async def test_gitlab_replayed_and_concurrent_creations_make_one_repository() -> None:
     gitlab = SimulatedGitLab()
     results = await asyncio.gather(
-        *(gitlab.execute("gitlab.create_group", GROUP, f"k{i}") for i in range(8))
+        *(gitlab.execute("gitlab.create_project", REPOSITORY, f"k{i}") for i in range(8))
     )
-    assert len(managed(gitlab.groups)) == 1
-    assert len({str(r.output["group_id"]) for r in results}) == 1
+    (project,) = managed(gitlab.projects).values()
+    assert project.web_url == "https://gitlab.example.org/foreman-demo/backend/safe-eat-api"
+    assert {str(r.output["project_id"]) for r in results} == {str(project.id)}
+    assert [r.created for r in results].count(True) == 1
 
 
-async def test_gitlab_refuses_an_unknown_parent_and_foreign_tools() -> None:
+async def test_gitlab_never_creates_outside_the_referential_nor_adopts_a_repository() -> None:
     gitlab = SimulatedGitLab()
-    with pytest.raises(AdapterError):
-        await gitlab.execute("gitlab.create_group", {**GROUP, "parent_group_id": 424242}, "k")
-    with pytest.raises(AdapterError):
-        await gitlab.execute("gitlab.create_project", {**GROUP, "boilerplate": "go-api"}, "k")
-    with pytest.raises(AdapterError):
-        await gitlab.execute("server.apply_playbook", PLAYBOOK, "k")
-    with pytest.raises(AdapterError):
-        await gitlab.execute("gitlab.create_group", {**GROUP, "parent_group_id": True}, "k")
-    assert managed(gitlab.groups) == {}
+    before = dict(gitlab.projects)
+    for parent in (1000, 1500, 424242, True):  # racine, `legacy` (existe), inconnu, booléen
+        with pytest.raises(AdapterError):
+            await gitlab.execute(
+                "gitlab.create_project", {**REPOSITORY, "parent_group_id": parent}, "k"
+            )
+    with pytest.raises(ForeignResource):  # `legacy-api` existe sans marquage Foreman
+        await gitlab.execute("gitlab.create_project", {**REPOSITORY, "path": "legacy-api"}, "k")
+    with pytest.raises(AdapterError):  # plus aucun outil de création de groupe
+        await gitlab.execute("gitlab.create_group", REPOSITORY, "k")
+    assert gitlab.projects == before
 
 
 # --- Serveur ------------------------------------------------------------------------------------
@@ -194,7 +169,7 @@ async def test_dns_lists_the_wildcard_from_the_referentiel_and_never_writes() ->
 async def test_the_recorded_s01_plan_runs_on_the_fakes_and_obeys_the_tool_schemas() -> None:
     """Chaque étape enregistrée valide le schéma de son outil et s'exécute sur son fake."""
     catalog = load_catalog(catalog_dir_from_env(), environment="staging")
-    reply = await ReplayProvider.from_dir(catalog_dir_from_env()).complete(user("bonjour"))
+    reply = await recorded_reply("bonjour")
     plan = ProposePlanArguments.model_validate(reply.tool_calls[0].arguments)
     adapters = as_adapters()
     gitlab = adapters["gitlab"]
@@ -213,49 +188,12 @@ async def test_the_recorded_s01_plan_runs_on_the_fakes_and_obeys_the_tool_schema
         assert outcome.logs
         assert all(outcome.output[k] is not None for k in definition.output)
         outputs[seq] = outcome.output
-    assert {g.path for g in managed(gitlab.groups).values()} == {"safe-eat", "backend", "frontend"}
     assert {p.path for p in managed(gitlab.projects).values()} == {"safe-eat-api", "safe-eat-web"}
     assert server.projects[("staging", "safe-eat")].deployed is True
     health = await server.execute(
         "server.healthcheck", {"environment": "staging", "project": "safe-eat"}, "h"
     )
     assert health.output["status"] == "ok"
-
-
-# --- Ressources étrangères : on n'adopte jamais ce que Foreman n'a pas créé ----------------------
-
-
-async def test_gitlab_never_adopts_a_group_that_foreman_did_not_create() -> None:
-    gitlab = SimulatedGitLab()
-    legacy_before = dict(gitlab.groups)
-    params: dict[str, JsonValue] = {"parent_group_id": ROOT_PARENT, "name": "L", "path": "legacy"}
-    with pytest.raises(ForeignResource):
-        await gitlab.execute("gitlab.create_group", params, "k1")
-    assert gitlab.groups == legacy_before
-
-
-async def test_gitlab_never_adopts_a_repository_that_foreman_did_not_create() -> None:
-    gitlab = SimulatedGitLab()
-    params: dict[str, JsonValue] = {
-        "parent_group_id": 1500,
-        "name": "legacy-api",
-        "path": "legacy-api",
-        "boilerplate": "go-api",
-    }
-    projects_before = dict(gitlab.projects)
-    with pytest.raises(ForeignResource):
-        await gitlab.execute("gitlab.create_project", params, "k1")
-    assert gitlab.projects == projects_before
-
-
-async def test_gitlab_root_group_comes_from_the_referentiel() -> None:
-    catalog = load_catalog(catalog_dir_from_env(), environment="staging")
-    gitlab = SimulatedGitLab.from_referentiel(catalog.referentiels["gitlab-groups"].data)
-    result = await gitlab.execute("gitlab.create_group", GROUP, "k1")
-    assert result.output["web_url"] == "https://gitlab.example.org/foreman-demo/safe-eat"
-    other = SimulatedGitLab(root_group_id=77, root_group_path="autre")
-    with pytest.raises(AdapterError):
-        await other.execute("gitlab.create_group", GROUP, "k1")  # 1000 n'est plus la racine
 
 
 # --- Serveur : isolation du cache, run_id, clés d'état ---------------------------------------
@@ -307,7 +245,7 @@ async def test_gitlab_two_server_starts_never_reuse_the_same_identifiers() -> No
     catalog = load_catalog(catalog_dir_from_env(), environment="staging")
     ids = []
     for _ in range(2):
-        gitlab = build_adapters(catalog, NO_SECRETS, durable_registry=True)["gitlab"]
-        group = await gitlab.execute("gitlab.create_group", GROUP, "k1")
-        ids.append(group.output["group_id"])
+        adapters = build_adapters(catalog, NO_SECRETS, durable_registry=True, force_fake=True)
+        created = await adapters["mcp"]["gitlab"].execute("gitlab.create_project", REPOSITORY, "k1")
+        ids.append(created.output["project_id"])
     assert ids[0] != ids[1]

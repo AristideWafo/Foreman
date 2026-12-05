@@ -1,0 +1,135 @@
+{
+  "projet": "Foreman",
+  "date": "2026-12-05",
+  "depot": "https://github.com/AristideWafo/Foreman",
+  "resume": "Boucle Strands et GitLab par MCP fusionnées dans prod (#398, avec #364, #377-#385, #394, #395 ; puis #396, #397 et #363). Le déploiement sur env-perso applique les migrations 0009 et 0010 : vérifier le workflow Deploy. Un seul dossier de travail : ~/Documents/Projets/Foreman.",
+  "fait": [
+    "Lancement local avec Supabase (#364)",
+    "GitLab par MCP : connexion en un clic, lectures, création de projet, liste fermée des lectures (#394, #395 ; remplace l'OAuth manuel #377-#382 et reprend le socle #385)",
+    "Boucle agent Strands (#383, #384), réunie avec GitLab par MCP et prompt sans création de groupe (#398)",
+    "Carte d'approbation selon la règle ; clé Anthropic et modèle par variables d'environnement en local (#398)",
+    "Script d'essai Cloudflare et OVH (#396, faux serveur seulement) ; auteurs GitLab non masqués (#397)",
+    "Groupes GitLab réels hors du dépôt (~/.foreman/gitlab-groups.yaml)",
+    "Regroupement des dossiers Foreman-* ; fichiers locaux gardés dans ~/.foreman/sauvegarde-dossiers-2026-12-05",
+    "Vérifié : 724 tests backend (1 ignoré), contrôles front, parcours simulé ; actions GitLab réelles rapportées par le propriétaire"
+  ],
+  "en_attente_proprietaire": [
+    {
+      "ordre": 1,
+      "action": "Relancer Foreman",
+      "commande": "cd ~/Documents/Projets/Foreman && scripts/lancer-local.sh"
+    },
+    {
+      "ordre": 2,
+      "action": "Préciser les actions GitLab qui ont manqué ou échoué"
+    },
+    {
+      "ordre": 3,
+      "action": "Créer et remplir le fichier de groupes avec les vrais groupes (absent du poste au 2026-12-05)",
+      "aide": "docs/LOCAL.md",
+      "commandes": [
+        "cp -n catalog/referentiels/gitlab-groups.yaml ~/.foreman/gitlab-groups.yaml",
+        "open -e ~/.foreman/gitlab-groups.yaml"
+      ],
+      "debloque": "Création de projets"
+    },
+    {
+      "ordre": 4,
+      "action": "Relever les formats de réponse inconnus (lecture seule, Foreman arrêté)",
+      "commandes": [
+        "uv run --no-project python scripts/essai_gitlab_mcp.py --groupe ID_GROUPE --projet ID_PROJET --fichier README.md"
+      ],
+      "debloque": "Fiabilisation des lectures et de la création"
+    },
+    {
+      "ordre": 5,
+      "action": "Essayer Cloudflare et OVH avec des droits de lecture seulement ; relire les résultats avant partage, sans adresse d'autorisation ni secret",
+      "tickets": [
+        365
+      ],
+      "commandes": [
+        "uv run --no-project python scripts/essai_mcp.py cloudflare",
+        "uv run --no-project python scripts/essai_mcp.py ovh"
+      ],
+      "debloque": "Lectures Cloudflare et OVH"
+    },
+    {
+      "ordre": 6,
+      "action": "Essayer Strands avec un vrai modèle (#384 a été fusionnée avec #398 avant la trace de cet essai)",
+      "tickets": [
+        374
+      ],
+      "debloque": "Clôture de #374"
+    },
+    {
+      "ordre": 7,
+      "action": "Décider de la fermeture des tickets et PR remplacés (OAuth manuel, création de groupes)",
+      "pr": [
+        340,
+        386
+      ],
+      "tickets": [
+        331,
+        332,
+        333,
+        334,
+        335,
+        336,
+        337,
+        375
+      ]
+    },
+    {
+      "ordre": 8,
+      "action": "Après déploiement : vérifier la version sur /healthz, puis reconnecter GitLab depuis /admin (les anciens jetons enregistrés sont supprimés par la migration 0009) et les révoquer chez GitLab",
+      "aide": "docs/DEPLOYMENT.md"
+    }
+  ],
+  "manque": [
+    {
+      "sujet": "Lectures OVH par MCP",
+      "tickets": [
+        368
+      ],
+      "bloque_par": "Essai OVH"
+    },
+    {
+      "sujet": "Lectures Cloudflare par MCP",
+      "tickets": [
+        370
+      ],
+      "bloque_par": "Essai Cloudflare"
+    },
+    {
+      "sujet": "Essai sur l'adresse de production et documentation finale",
+      "tickets": [
+        393
+      ]
+    },
+    {
+      "sujet": "Import des modèles de code à la création",
+      "detail": "Le projet est créé avec un README seulement"
+    },
+    {
+      "sujet": "Affichage du compte GitLab connecté",
+      "detail": "connected_as reste vide"
+    },
+    {
+      "sujet": "Connexion à Foreman avec Google ou GitLab",
+      "detail": "Évoquée, non décidée"
+    },
+    {
+      "sujet": "Groupes GitLab réels sur le serveur",
+      "detail": "L'image contient les groupes de démonstration : la création de projet n'y fonctionne pas encore"
+    }
+  ],
+  "limites_connues": [
+    "Les lectures GitLab portent sur tout ce que voit le compte connecté, pas seulement sur les groupes autorisés ; un compte dédié limite cela.",
+    "La liste des groupes autorisés n'est pas cloisonnée par équipe.",
+    "La création de projet est irréversible : plan puis approbation administrateur ; refusée à un développeur d'équipe partagée.",
+    "Si la réponse de GitLab est perdue après une création, la relance s'arrête avec foreign_resource : vérifier sur GitLab.",
+    "Les formats de réponse des branches, pipelines, merge requests, tickets, fichiers, détail et création de projet n'ont pas été observés.",
+    "En mode démo (mémoire), l'utilisateur est développeur : un plan avec création de projet ne peut pas y être validé."
+  ],
+  "non_verifie": "Essai GitLab réel non reproduit par l'agent ; appel réel à Anthropic non confirmé ; aucune revue indépendante de #398 ; configuration du serveur et copie de deploy-custom.sh installée non inspectées"
+}

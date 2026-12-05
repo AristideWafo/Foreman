@@ -308,6 +308,8 @@ def test_openapi_publishes_event_schema_and_routes(client: TestClient) -> None:
         "/api/admin/integrations",
         "/api/admin/integrations/{connector}/credentials",
         "/api/admin/integrations/{connector}/test",
+        "/api/admin/integrations/{connector}/oauth/start",
+        "/api/admin/integrations/{connector}/oauth/callback",
         "/api/admin/integrations/anthropic/model",
         "/api/projects/{project_id}/executions/{execution_id}",
         "/api/projects/{project_id}/executions/{execution_id}/steps/{step}/raw-log",

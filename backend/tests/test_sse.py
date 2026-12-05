@@ -14,13 +14,12 @@ import uvicorn
 
 from foreman.bootstrap.configure import App, Profile
 from foreman.core.events import MessageData
-from foreman.core.ports import ConversationMessage, Provider
+from foreman.core.ports import AgentLoop, ConversationMessage
 from foreman.core.turn import TurnService
-from foreman.infra.file_catalog import catalog_dir_from_env
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
-from foreman.infra.replay_provider import ReplayProvider
+from foreman.integrations.strands.loop import StrandsAgentLoop
 from foreman.surfaces.web.app import create_app
-from support import NoReads, make_planner
+from support import NoReads, ScriptedProvider, loop_for, make_planner, replayed_loop
 
 TIMEOUT = 10  # filet de sécurité : jamais atteint quand tout fonctionne
 
@@ -48,13 +47,16 @@ class Server:
 
 
 async def serve(
-    provider: Provider, queue_size: int | None = None, max_subscribers_per_project: int = 20
+    provider: ScriptedProvider | AgentLoop,
+    queue_size: int | None = None,
+    max_subscribers_per_project: int = 20,
 ) -> AsyncIterator[Server]:
     log = InMemoryEventLog(
         queue_size=queue_size or 100, max_subscribers_per_project=max_subscribers_per_project
     )
     projects = InMemoryProjectStore()
-    turns = TurnService(provider, log, make_planner(), projects, NoReads())
+    loop = provider if isinstance(provider, StrandsAgentLoop) else loop_for(provider)  # type: ignore[arg-type]
+    turns = TurnService(loop, log, make_planner(), projects, NoReads())
     app = create_app(App(profile=Profile.WEB, projects=projects, events=log, turns=turns))
     # Socket réservé avant le démarrage : les connexions attendent dans le backlog, sans sondage.
     sock = socket.socket()
@@ -73,7 +75,7 @@ async def serve(
 
 @pytest.fixture
 async def server() -> AsyncIterator[Server]:
-    async for s in serve(ReplayProvider.from_dir(catalog_dir_from_env())):
+    async for s in serve(replayed_loop()):
         yield s
 
 
@@ -144,7 +146,7 @@ async def test_a_turn_is_streamed_end_to_end_and_the_card_is_read(server: Server
     card = frames[3].data
     assert card is not None
     assert card["data"]["kind"] == "plan"
-    assert [s["status"] for s in card["data"]["steps"]] == ["pending"] * 8
+    assert [s["status"] for s in card["data"]["steps"]] == ["pending"] * 5
     assert card["turn_id"] == posted.json()["turn_id"]
 
 
@@ -295,9 +297,7 @@ async def data_frames(frames: AsyncIterator[Frame]) -> AsyncIterator[Frame]:
 
 
 async def test_too_many_streams_on_a_project_get_an_opaque_503() -> None:
-    async for server in serve(
-        ReplayProvider.from_dir(catalog_dir_from_env()), max_subscribers_per_project=2
-    ):
+    async for server in serve(replayed_loop(), max_subscribers_per_project=2):
         async with server.client() as client:
             project = await server.new_project(client)
             url = f"/api/projects/{project}/events"
@@ -313,7 +313,7 @@ async def test_too_many_streams_on_a_project_get_an_opaque_503() -> None:
 
 
 async def test_an_absurdly_long_last_event_id_is_ignored_not_a_500() -> None:
-    async for server in serve(ReplayProvider.from_dir(catalog_dir_from_env())):
+    async for server in serve(replayed_loop()):
         async with server.client() as client:
             project = await server.new_project(client)
             url = f"/api/projects/{project}/events"

@@ -5,7 +5,14 @@ from uuid import UUID
 
 import httpx
 import pytest
-from s01_run import ADMIN_HEADERS, DEV_HEADERS, USER_MESSAGE, _wait_for, configure_web
+from s01_run import (
+    ADMIN_HEADERS,
+    DEV_HEADERS,
+    USER_MESSAGE,
+    _wait_for,
+    approve_twice,
+    configure_web,
+)
 
 from foreman.surfaces.web.app import create_app
 
@@ -40,23 +47,19 @@ async def test_a_replayed_request_succeeds_and_its_card_lists_the_existing_resou
                 _wait_for(state.events, project_id, "card", "state", "succeeded")
             )
             await asyncio.sleep(0)
-            approval = await client.post(
-                f"/api/projects/{project_id}/plans/{card.plan_id}/approvals",  # type: ignore[union-attr]
-                json={"plan_hash": card.plan_hash, "decision": "approved"},  # type: ignore[union-attr]
-                headers=ADMIN_HEADERS,
-            )
+            approval = await approve_twice(client, project_id, card, ADMIN_HEADERS)
             assert approval.status_code == 201
             await done
     registry = await state.stores.registry.list_for_project(project_id)
-    assert len(registry) == 6  # aucune ressource en double au rejeu
+    assert len(registry) == 3  # aucune ressource en double au rejeu
     final = [
         e.data
         for e in await state.events.read_after(project_id, 0)
         if e.type == "card" and e.data.kind == "execution"  # type: ignore[union-attr]
     ][-1]
-    assert final.state == "succeeded" and len(final.resources) == 6  # type: ignore[union-attr]
+    assert final.state == "succeeded" and len(final.resources) == 3  # type: ignore[union-attr]
     assert all(r.reused for r in final.resources)  # type: ignore[union-attr]
-    assert "6 ressources déjà présentes, aucune créée" in final.result.summary  # type: ignore[union-attr]
+    assert "3 ressources déjà présentes, aucune créée" in final.result.summary  # type: ignore[union-attr]
     # Chaque ressource désigne une étape réussie, ciblée par une ressource attendue du plan.
     plan = card  # type: ignore[possibly-undefined]
     succeeded = {s.step for s in final.steps if s.status == "succeeded"}  # type: ignore[union-attr]

@@ -11,6 +11,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Final, Literal, get_args
+from urllib.parse import urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -41,6 +42,37 @@ Reversibility = Literal[
 ]
 ScopeKind = Literal["create", "update", "read"]
 Decision = Literal["allow", "allow_if"]
+Backend = Literal["rest", "mcp"]
+OUTPUT_TYPES: Final = frozenset({"string", "integer", "number", "boolean"})
+
+
+@dataclass(frozen=True, slots=True)
+class McpWrite:
+    """Une écriture MCP permise : l'outil distant et la liste EXACTE des paramètres d'entrée."""
+
+    mcp_tool: str
+    inputs: frozenset[str]
+
+
+# Liste FERMÉE des écritures MCP (figée par test) : toute autre écriture `backend: mcp` est refusée
+# au chargement. Aucun paramètre ne désigne une ressource existante : ces outils créent seulement.
+MCP_WRITES: Final[Mapping[str, McpWrite]] = {
+    "gitlab.create_project": McpWrite(
+        "save_project", frozenset({"parent_group_id", "name", "path", "boilerplate"})
+    ),
+}
+# Liste FERMÉE des lectures MCP (figée par test). La classe `read` d'un YAML ne prouve rien : un
+# outil distant qui écrit, déclaré `read`, serait appelable depuis le chat sans approbation.
+MCP_READS: Final[Mapping[str, str]] = {
+    "gitlab.get_project": "get_project",
+    "gitlab.list_branches": "list_branches",
+    "gitlab.list_groups": "list_groups",
+    "gitlab.list_issues": "list_work_items",
+    "gitlab.list_merge_requests": "list_merge_requests",
+    "gitlab.list_pipelines": "list_pipelines",
+    "gitlab.list_projects": "list_projects",
+    "gitlab.read_file": "get_repository_file",
+}
 Purpose = Literal["resume", "rollback_own", "remediation"]
 SkillStatus = Literal["draft", "published"]
 
@@ -182,6 +214,19 @@ def schema_problems(schema: object, path: str = "input") -> list[str]:
     return problems
 
 
+def output_shape_ok(shape: object) -> bool:
+    """Forme abrégée de `output:` : un type, `{enum: [...]}`, `[forme]` ou `{champ: forme}`."""
+    if isinstance(shape, str):
+        return shape in OUTPUT_TYPES
+    if isinstance(shape, list):
+        return len(shape) == 1 and output_shape_ok(shape[0])
+    if not isinstance(shape, dict) or not shape:
+        return False
+    if set(shape) == {"enum"}:
+        return isinstance(shape["enum"], list)
+    return all(output_shape_ok(child) for child in shape.values())
+
+
 class Idempotency(_Strict):
     key: Annotated[str, Field(min_length=1, max_length=300)]
     strategy: Literal["lookup_then_create"] | None = None
@@ -262,6 +307,9 @@ class ToolDefinition(_Strict):
     tool_class: Annotated[ToolClass, Field(alias="class")]
     reversibility: Reversibility
     connector: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+    backend: Backend = "rest"
+    # Nom de l'outil sur le serveur MCP : choisi ici, jamais repris de `tools/list`.
+    mcp_tool: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.\-]{1,128}$")] | None = None
     input: dict[str, JsonValue]
     output: dict[str, JsonValue]
     idempotency: Idempotency | None = None
@@ -283,6 +331,7 @@ class ToolDefinition(_Strict):
         problems = self._input_problems()
         if problems:
             raise ValueError("; ".join(problems))
+        self._check_backend()
         properties = self.input.get("properties")
         names = set(properties) if isinstance(properties, dict) else set()
         self._check_class(names)
@@ -299,6 +348,41 @@ class ToolDefinition(_Strict):
         if self.idempotency is not None:
             self._check_key(self.idempotency.key, names)
         return self
+
+    def _check_backend(self) -> None:
+        if (self.backend == "mcp") != (self.mcp_tool is not None):
+            raise ValueError("mcp_tool est requis avec backend mcp, et seulement avec lui")
+        if self.backend != "mcp":
+            return
+        if self.tool_class != "read":
+            self._check_mcp_write()
+        elif MCP_READS.get(self.tool) != self.mcp_tool:
+            raise ValueError("lecture MCP absente de la table fermée MCP_READS")
+        # La gateway projette la sortie MCP sur `output:` : une forme inconnue écarterait tout.
+        if not output_shape_ok(self.output):
+            raise ValueError("output: forme non reconnue (obligatoire avec backend mcp)")
+
+    def _check_mcp_write(self) -> None:
+        allowed = MCP_WRITES.get(self.tool)
+        properties = self.input.get("properties")
+        if (
+            allowed is None
+            or allowed.mcp_tool != self.mcp_tool
+            or not isinstance(properties, dict)
+            or set(properties) != allowed.inputs
+        ):
+            raise ValueError("écriture MCP absente de la table fermée MCP_WRITES")
+        if (
+            self.tool_class != "write_registry"
+            or self.reversibility != "irreversible"
+            or self.idempotency is None
+            or self.idempotency.strategy != "lookup_then_create"
+            or self.scope is None
+            or self.scope.kind != "create"
+        ):
+            raise ValueError(
+                "écriture MCP : write_registry, irreversible, lookup_then_create et portée create"
+            )
 
     def _check_class(self, names: set[str]) -> None:
         is_write = self.tool_class in ("write_registry", "write_foreign", "destructive")
@@ -392,7 +476,8 @@ def parse_tool(raw: bytes, source: str) -> ToolDefinition:
 # --- Connecteurs -------------------------------------------------------------------------------
 
 _CONNECTOR_NAME_RE: Final = re.compile(r"^[a-z][a-z0-9_]*$")
-_PROBE_CALL_RE: Final = re.compile(r"^(GET|HEAD) /[^\s]*$")
+# Une sonde : un GET ou HEAD, ou la lecture MCP nommée (`MCP get_...`, `MCP list_...`).
+_PROBE_CALL_RE: Final = re.compile(r"^((GET|HEAD) /[^\s]*|MCP (get|list)_[a-z_]+)$")
 
 
 class PermissionHelp(_Strict):
@@ -428,7 +513,8 @@ EXPECTS_RE: Final = re.compile(r"\s*([A-Za-z_][\w.]{0,63})\s*(>=|<=|==|>|<)\s*(-
 
 
 class ProbeDefinition(_Strict):
-    """Une sonde déclarée : un appel en LECTURE SEULE (GET ou HEAD) qui prouve un droit.
+    """Une sonde déclarée : un appel en LECTURE SEULE (GET, HEAD ou outil MCP de lecture) qui
+    prouve un droit.
 
     `expects` (ex. « access_level >= 40 ») est évalué par la gateway sur les valeurs que la sonde
     observe (`ProbeOutcome.observed`) : valeur absente ou hors condition = droit manquant.
@@ -450,8 +536,49 @@ class ProbeDefinition(_Strict):
     @classmethod
     def _read_only(cls, value: str) -> str:
         if not _PROBE_CALL_RE.fullmatch(value):
-            raise ValueError("call: une sonde est un GET ou un HEAD")
+            raise ValueError("call: une sonde est un GET, un HEAD ou une lecture MCP")
         return value
+
+
+# https obligatoire : ces URL reçoivent le code, le secret client et les jetons. Ni identifiants
+# dans l'URL, ni fragment.
+HttpsUrl = Annotated[str, Field(pattern=r"^https://[^\s/?#@]+(/[^\s#]*)?$", max_length=300)]
+
+
+class OAuthDeclaration(_Strict):
+    """Bloc `oauth:` d'un connecteur : ressource à découvrir (RFC 9728), scopes demandés et hôtes
+    permis. Les points d'accès viennent de la découverte, jamais d'une saisie."""
+
+    resource: HttpsUrl
+    scopes: list[str] = Field(min_length=1, max_length=20)
+    allowed_hosts: list[Annotated[str, Field(pattern=r"^[a-z0-9.\-]{1,253}$")]] = Field(
+        min_length=1, max_length=10
+    )
+
+    @model_validator(mode="after")
+    def _hosts_allowed(self) -> "OAuthDeclaration":
+        if urlsplit(self.resource).netloc not in self.allowed_hosts:
+            raise ValueError("resource : hôte absent de allowed_hosts")
+        return self
+
+
+class McpDefinition(_Strict):
+    """Serveur MCP (HTTP streamable) d'un connecteur : URL, hôtes permis et authentification."""
+
+    url: str = Field(pattern=r"^https://\S+$", max_length=300)
+    allowed_hosts: list[Annotated[str, Field(pattern=r"^[a-z0-9.\-]{1,253}$")]] = Field(
+        min_length=1, max_length=10
+    )
+    auth: Literal["oauth", "api_token"]
+
+    @model_validator(mode="after")
+    def _url_is_allowed(self) -> "McpDefinition":
+        parts = urlsplit(self.url)
+        if parts.username is not None or parts.password is not None or parts.fragment:
+            raise ValueError("url: ni identifiants ni ancre")
+        if parts.hostname not in self.allowed_hosts:
+            raise ValueError("url: hôte absent de allowed_hosts")
+        return self
 
 
 class ConnectorDefinition(_Strict):
@@ -461,6 +588,9 @@ class ConnectorDefinition(_Strict):
     version: int = Field(ge=1)
     availability: Literal["available", "soon"] = "available"  # « soon » : simulé, non configurable
     help: ConnectorHelp | None = None
+    auth: Literal["token", "oauth"] = "token"
+    oauth: OAuthDeclaration | None = None
+    mcp: McpDefinition | None = None  # requis dès qu'un outil du connecteur est en `backend: mcp`
     tokens: dict[str, TokenDeclaration] = Field(min_length=1)
     tools_enabled_when: dict[str, list[str]] = Field(default_factory=dict)
     probes: list[ProbeDefinition] = Field(min_length=1, max_length=50)
@@ -468,6 +598,8 @@ class ConnectorDefinition(_Strict):
 
     @model_validator(mode="after")
     def _coherent(self) -> "ConnectorDefinition":
+        if (self.auth == "oauth") != (self.oauth is not None):
+            raise ValueError("oauth: bloc requis avec auth: oauth, interdit sinon")
         names = [p.name for p in self.probes]
         if len(set(names)) != len(names):
             raise ValueError("probes: nom en double")
@@ -745,4 +877,8 @@ def build_catalog(
         if unknown:
             raise CatalogError(f"connecteur {connector.connector} cite des outils inconnus")
         connector_map[connector.connector] = connector
+    for tool in tool_map.values():
+        declared = connector_map.get(tool.connector)
+        if tool.backend == "mcp" and (declared is None or declared.mcp is None):
+            raise CatalogError(f"outil {tool.tool} : backend mcp sans bloc mcp du connecteur")
     return Catalog(tool_map, skill_map, ref_map, policy, policy_sha256, connector_map)

@@ -11,9 +11,6 @@ from s01_run import normalize, run_s01
 
 FIXTURE = Path(__file__).resolve().parents[3] / "frontend/src/features/cards/s01-events.json"
 EXPECTED_TOOLS = [
-    "gitlab.create_group",
-    "gitlab.create_group",
-    "gitlab.create_group",
     "gitlab.create_project",
     "gitlab.create_project",
     "server.apply_playbook",
@@ -45,30 +42,28 @@ async def test_s01_runs_end_to_end_through_the_gateway() -> None:
     assert {e.data.card_id for _, e in progress} == {execution_card.card_id}
     final = cards[-1][1]
     assert final.kind == "execution" and final.state == "succeeded"
-    assert [s.status for s in final.steps] == ["succeeded"] * 8
+    assert [s.status for s in final.steps] == ["succeeded"] * 5
     assert [s.tool for s in final.steps] == EXPECTED_TOOLS
 
-    # État persisté : exécution réussie, plan exécuté, 8 étapes.
+    # État persisté : exécution réussie, plan exécuté, 5 étapes.
     execution_id = execution_card.execution_id
     execution = await state.stores.executions.get(project_id, execution_id)
     assert execution is not None and execution.state == "succeeded"
-    assert [s.status for s in execution.steps] == ["succeeded"] * 8
+    assert [s.status for s in execution.steps] == ["succeeded"] * 5
     plan = await state.stores.plans.get(project_id, execution.plan_id)
     assert plan is not None and plan.status == "executed"
 
-    # Registre du projet : 3 groupes, 2 dépôts, 1 projet serveur.
+    # Registre du projet : 2 dépôts, 1 projet serveur (les groupes préexistent).
     registry = await state.stores.registry.list_for_project(project_id)
     kinds = sorted((r.provider, r.resource_type) for r in registry)
-    assert kinds == [("gitlab", "gitlab_group")] * 3 + [("gitlab", "gitlab_project")] * 2 + [
-        ("server", "server_project")
-    ]
+    assert kinds == [("gitlab", "gitlab_project")] * 2 + [("server", "server_project")]
 
     # L'audit reconstitue l'exécution : qui, quel outil, quelle décision, quelle règle, quel plan.
     audit = [
         a for a in await state.stores.audit.list_for_project(project_id) if a.decision == "allow"
     ]
     assert [a.tool for a in audit] == EXPECTED_TOOLS
-    assert [a.step_seq for a in audit] == list(range(1, 9))
+    assert [a.step_seq for a in audit] == list(range(1, 6))
     assert {a.execution_id for a in audit} == {execution_id}
     assert {a.plan_hash for a in audit} == {plan.content_hash}
     assert all(a.actor and a.rule_id for a in audit)

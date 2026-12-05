@@ -27,6 +27,7 @@ FailureCode = Literal[
     "timeout",
     "permission_missing",
     "foreign_resource",
+    "rate_limited",  # le service limite le débit (HTTP 429) : aucun réessai automatique
     "adapter_error",
     "adapter_defect",  # exception inattendue de l'adaptateur
     "invalid_output",  # sortie inutilisable (trop grande, identifiant de ressource absent)

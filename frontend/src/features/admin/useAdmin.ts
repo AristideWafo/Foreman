@@ -14,6 +14,7 @@ import {
   setAnthropicModel,
   setCredentials,
   setMemberRole,
+  startOAuth,
   testIntegration,
   type MemberRole,
 } from "../../api/client";
@@ -67,20 +68,18 @@ export const useSetModel = () => useAdminMutation(setAnthropicModel);
 export const useTestIntegration = () => useMutation({ mutationFn: testIntegration });
 
 /**
- * Enregistrement du jeton, volontairement hors `useMutation` : le cache de mutations de TanStack Query
- * conserve les variables (donc le jeton). Ici, le jeton ne vit que le temps de l'appel.
+ * Appel volontairement hors `useMutation` : le cache de mutations de TanStack Query conserve les
+ * variables (donc un jeton ou un secret) et les réponses. Ici, elles ne vivent que le temps de l'appel.
  */
-export function useSetCredentials() {
-  const queryClient = useQueryClient();
+function useUncachedAction() {
   const [state, setState] = useState<{ pending: boolean; error: unknown }>({
     pending: false,
     error: null,
   });
-  const save = async (v: { connector: string; token: string; name?: string }): Promise<boolean> => {
+  const run = async (action: () => Promise<unknown>): Promise<boolean> => {
     setState({ pending: true, error: null });
     try {
-      await setCredentials(v);
-      await queryClient.invalidateQueries({ queryKey: ["admin", "integrations"] });
+      await action();
       setState({ pending: false, error: null });
       return true;
     } catch (error) {
@@ -88,5 +87,37 @@ export function useSetCredentials() {
       return false;
     }
   };
-  return { save, isPending: state.pending, error: state.error };
+  return { run, isPending: state.pending, error: state.error };
+}
+
+/** Enregistre une valeur secrète puis recharge les intégrations. */
+function useSecretSave<V>(send: (v: V) => Promise<void>) {
+  const queryClient = useQueryClient();
+  const { run, isPending, error } = useUncachedAction();
+  const save = (v: V) =>
+    run(async () => {
+      await send(v);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "integrations"] });
+    });
+  return { save, isPending, error };
+}
+
+export const useSetCredentials = () => useSecretSave(setCredentials);
+
+/** Demande l'URL d'autorisation et y navigue, en `https` seulement. */
+export function useStartOAuth() {
+  const queryClient = useQueryClient();
+  const { run, isPending, error } = useUncachedAction();
+  const start = (connector: string) =>
+    run(async () => {
+      try {
+        const { authorize_url } = await startOAuth(connector);
+        if (new URL(authorize_url).protocol !== "https:") throw new Error("authorize_url_refused");
+        window.location.assign(authorize_url);
+      } finally {
+        // La raison d'un échec (`oauth.error`) est dans la liste ; un succès l'efface.
+        await queryClient.invalidateQueries({ queryKey: ["admin", "integrations"] });
+      }
+    });
+  return { start, isPending, error };
 }

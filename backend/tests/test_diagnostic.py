@@ -28,7 +28,15 @@ from foreman.infra.in_memory import (
     in_memory_stores,
 )
 from test_blocked_and_epoch import engine_for, run_plan
-from test_gateway import ONE_GROUP, SECRET_TOKEN, LeakyAdapter, call_for, make_world, start
+from test_gateway import (
+    ONE_PROJECT,
+    SECRET_TOKEN,
+    LeakyAdapter,
+    call_for,
+    make_world,
+    start,
+    with_tool,
+)
 
 
 class PortInUse:
@@ -56,7 +64,7 @@ async def test_a_failed_tool_gives_the_model_a_typed_diagnostic_and_no_free_text
     assert [json.loads(m.text) for m in seen] == [
         {
             "tool_result": {
-                "tool": "gitlab.create_group",
+                "tool": "gitlab.create_project",
                 "step": 1,
                 "code": "port_in_use",
                 "expected": "free",
@@ -77,7 +85,7 @@ class OddCode:
 
 async def test_an_unknown_adapter_code_never_reaches_the_model_as_free_text() -> None:
     world = make_world(gitlab=OddCode())
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     with pytest.raises(CallFailed) as failed:
         await world.gateway.call(call_for(started))
     assert failed.value.diagnostic is not None and failed.value.diagnostic.code == "adapter_error"
@@ -95,8 +103,9 @@ async def test_strip_from_results_removes_the_declared_fields_from_the_output() 
             ),
         },
     )
-    world = make_world(stripped, gitlab=LeakyAdapter())
-    result = await world.gateway.call(call_for(await start(world, ONE_GROUP)))
+    raw = with_tool(stripped, "gitlab.create_project", backend="rest")  # sans projection
+    world = make_world(raw, gitlab=LeakyAdapter())
+    result = await world.gateway.call(call_for(await start(world, ONE_PROJECT)))
     assert "owner_email" not in result.output and "api_token" in result.output
 
 

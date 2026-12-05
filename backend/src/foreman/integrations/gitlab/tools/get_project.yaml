@@ -1,16 +1,25 @@
 tool: gitlab.get_project
-version: 1.0.0
+version: 2.0.0
 class: read
 reversibility: not_applicable
 connector: gitlab
-description: "Donne les détails d'un projet GitLab (branche par défaut, visibilité, tickets ouverts)."
+backend: mcp
+mcp_tool: get_project
+description: "Donne les détails d'un projet GitLab (identifiant ou chemin complet) : branche par défaut, visibilité."
 input:
   type: object
   required: [project_id]
   properties:
-    project_id: {type: integer, minimum: 1}
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
   additionalProperties: false
-output: {id: integer, name: string, path_with_namespace: string, web_url: string, default_branch: string, visibility: string, description: string, open_issues_count: integer}
+output:
+  id: integer
+  name: string
+  fullPath: string
+  visibility: string
+  webUrl: string
+  archived: boolean
+  defaultBranch: string
 scope: {kind: read}
 redact: []
 timeout_s: 15

@@ -1,21 +1,23 @@
 tool: gitlab.list_branches
-version: 1.0.0
+version: 2.0.0
 class: read
 reversibility: not_applicable
 connector: gitlab
-description: "Liste les branches d'un projet GitLab, 10 par page."
+backend: mcp
+mcp_tool: list_branches
+description: "Liste les branches d'un projet GitLab (id : identifiant ou chemin du projet), 10 par page."
 input:
   type: object
-  required: [project_id]
+  required: [id]
   properties:
-    project_id: {type: integer, minimum: 1}
+    id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
     search: {type: string, minLength: 1, maxLength: 100}
     page: {type: integer, minimum: 1, maximum: 10}
+    per_page: {type: integer, minimum: 1, maximum: 10}
   additionalProperties: false
 output:
-  branches:
-    - {name: string, default: boolean, protected: boolean, commit_short_id: string}
-  next_page: integer
+  nodes:
+    - {name: string, default: boolean, protected: boolean, commitShortId: string}
 scope: {kind: read}
 redact: []
 timeout_s: 15

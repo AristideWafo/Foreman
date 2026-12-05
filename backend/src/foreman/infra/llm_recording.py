@@ -5,6 +5,7 @@ masquage par `redact.mask_text`. Un enregistrement qui contient encore un motif 
 chaîne trop longue pour être masquée entièrement, est refusé en écriture comme en lecture.
 """
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -22,6 +23,10 @@ class RecordingRefused(Exception):
 
     def __init__(self, reason: str) -> None:
         super().__init__(f"enregistrement refusé : {reason}")
+
+
+def sha256_of(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _mask(value: Any) -> Any:

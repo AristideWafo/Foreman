@@ -33,6 +33,7 @@ from foreman.core.events import (
     SkillRef,
     ToolClass,
 )
+from foreman.core.gateway.scope import gitlab_parents
 from foreman.core.policy.matrix import effective_level
 from foreman.core.references import (
     MAX_DEPTH,
@@ -270,13 +271,16 @@ def _check_params(
         raise InvalidPlan
 
 
-def _expected_name(params: Mapping[str, JsonValue], title: str) -> str:
+def _expected_name(params: Mapping[str, JsonValue], title: str, parents: Mapping[int, str]) -> str:
     for key in ("path", "project", "name"):
         value = params.get(key)
         if isinstance(value, str) and value:
             parent = params.get("parent_group_id")
             # L'admin approbateur voit sous quel groupe GitLab la ressource sera créée.
-            suffix = f" (groupe parent {parent})" if type(parent) is int else ""
+            # Le chemin vient du référentiel (confiance), pas du titre écrit par le modèle.
+            suffix = ""
+            if type(parent) is int:
+                suffix = f" (groupe parent {parents.get(parent, f'{parent}, hors référentiel')})"
             return f"{value[:150]}{suffix}"[:200]
     return title[:200]
 
@@ -336,7 +340,7 @@ def build_content(
                 ExpectedResource(
                     provider=tool.connector,
                     resource_type=tool.registry.resource_type,
-                    name=_expected_name(proposed.params, proposed.title),
+                    name=_expected_name(proposed.params, proposed.title, gitlab_parents(catalog)),
                     step=seq,
                 )
             )

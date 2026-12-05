@@ -1,22 +1,26 @@
-"""Modèle rejoué : répond depuis un enregistrement, sans état, sans réseau.
+"""Modèle rejoué : un faux `Model` Strands qui répond depuis un enregistrement, sans état, sans
+réseau.
 
 Le choix de la réponse se fait sur le sha256 du dernier message (égalité exacte), jamais sur une
-regex ni des mots-clés. L'entrée `default` rejoue le scénario S1 : démonstration assumée en staging.
-`from_dir` fusionne les enregistrements des scénarios : un hash en double ou deux entrées `default`
-(dans un fichier ou entre fichiers) sont refusés au démarrage.
+regex ni des mots-clés. Pour un message de résultats d'outils, le texte haché est le JSON canonique
+de `[{call_id, is_error, text}]`. L'entrée `default` rejoue le scénario S1 : démonstration assumée
+en staging. `from_dir` fusionne les enregistrements des scénarios : un hash en double ou deux
+entrées `default` (dans un fichier ou entre fichiers) sont refusés au démarrage.
 """
 
-import copy
-import hashlib
-from collections.abc import Sequence
+import json
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Final, Self
+from typing import Annotated, Any, Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
+from strands.models import Model
 
 from foreman.core.catalog import CatalogError, parse_yaml_mapping
-from foreman.core.ports import ConversationMessage, ModelReply, ToolCall
+from foreman.core.planning import canonical_json
 from foreman.infra.file_catalog import read_catalog_file
+from foreman.infra.llm_recording import sha256_of
 
 RECORDINGS_DIR: Final = "recordings"
 S01_RECORDING: Final = "s01.yaml"
@@ -79,10 +83,6 @@ class _Recording(_Strict):
         return self
 
 
-def sha256_of(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def _load(recording: Path, root: Path) -> _Recording:
     try:
         data = parse_yaml_mapping(read_catalog_file(recording, root), recording.name)
@@ -92,13 +92,38 @@ def _load(recording: Path, root: Path) -> _Recording:
         raise RecordingInvalid(f"enregistrement illisible : {recording.name}") from None
 
 
-class ReplayProvider:
-    """Implémente `Provider`. Les enregistrements sont lus et validés à la construction."""
+def _results(message: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    return [b["toolResult"] for b in message["content"] if "toolResult" in b]
 
-    def __init__(self, *recordings: Path, base: Path | None = None) -> None:
+
+def _selector_text(messages: Sequence[Mapping[str, Any]]) -> str:
+    if not messages:
+        return ""
+    last = messages[-1]
+    if results := _results(last):
+        payload = [
+            {
+                "call_id": r["toolUseId"],
+                "is_error": r["status"] == "error",
+                "text": json.loads(r["content"][0]["text"])["untrusted_data"],
+            }
+            for r in results
+        ]
+        return canonical_json(payload).decode("utf-8")
+    return "".join(b.get("text", "") for b in last["content"])
+
+
+class ReplayModel(Model):
+    """Les enregistrements sont lus et validés à la construction. Aussi sa propre `ModelSource` :
+    aucun identifiant de modèle, donc aucun coût."""
+
+    def __init__(
+        self, *recordings: Path, to_wire: Callable[[str], str], base: Path | None = None
+    ) -> None:
         if not recordings:
             raise RecordingInvalid("aucun enregistrement")
         parsed = [_load(r, base if base is not None else r.parent) for r in recordings]
+        self._to_wire = to_wire
         self._by_hash: dict[str | None, _Reply] = {}
         self._default: _Reply | None = None
         for exchange in (e for rec in parsed for e in rec.exchanges):
@@ -112,21 +137,46 @@ class ReplayProvider:
                 self._by_hash[exchange.when.last_user_sha256] = exchange.reply
 
     @classmethod
-    def from_dir(cls, catalog_dir: Path) -> Self:
+    def from_dir(cls, catalog_dir: Path, *, to_wire: Callable[[str], str]) -> Self:
         """`recordings/s01.yaml` (obligatoire) puis les autres scénarios présents."""
         folder = catalog_dir / RECORDINGS_DIR
         paths = [folder / name for name in SCENARIO_RECORDINGS]
         present = [paths[0], *(p for p in paths[1:] if p.is_file())]
-        return cls(*present, base=catalog_dir)
+        return cls(*present, to_wire=to_wire, base=catalog_dir)
 
-    async def complete(self, messages: Sequence[ConversationMessage]) -> ModelReply:
-        last = messages[-1].text if messages else ""
-        reply = self._by_hash.get(sha256_of(last), self._default)
+    @asynccontextmanager
+    async def open(self) -> AsyncIterator[tuple[Model, str | None]]:
+        yield self, None
+
+    def update_config(self, **model_config: Any) -> None:
+        return None
+
+    def get_config(self) -> dict[str, Any]:
+        return {}
+
+    def structured_output(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    async def stream(
+        self,
+        messages: Any,
+        tool_specs: Any = None,
+        system_prompt: str | None = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[Any]:
+        reply = self._by_hash.get(sha256_of(_selector_text(messages)), self._default)
         if reply is None:
             raise RecordingNotFound
-        return ModelReply(
-            text=reply.text,
-            tool_calls=tuple(
-                ToolCall(c.name, copy.deepcopy(c.arguments)) for c in reply.tool_calls
-            ),
-        )
+        # Identifiants stables d'un rejeu à l'autre : ils entrent dans le hash des résultats.
+        rounds = sum(1 for m in messages if _results(m))
+        yield {"messageStart": {"role": "assistant"}}
+        if reply.text:
+            yield {"contentBlockDelta": {"delta": {"text": reply.text}}}
+            yield {"contentBlockStop": {}}
+        for i, call in enumerate(reply.tool_calls):
+            use = {"toolUseId": f"call_{rounds}_{i}", "name": self._to_wire(call.name)}
+            encoded = json.dumps(call.arguments, ensure_ascii=False)
+            yield {"contentBlockStart": {"start": {"toolUse": use}}}
+            yield {"contentBlockDelta": {"delta": {"toolUse": {"input": encoded}}}}
+            yield {"contentBlockStop": {}}
+        yield {"messageStop": {"stopReason": "tool_use" if reply.tool_calls else "end_turn"}}

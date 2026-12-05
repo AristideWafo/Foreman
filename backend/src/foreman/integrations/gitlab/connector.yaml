@@ -1,63 +1,49 @@
 connector: gitlab
-version: 1
-# Aide « Comment configurer ? » : sources consultées le 2026-10-21 (rien n'est écrit de mémoire).
-#  - https://docs.gitlab.com/user/profile/personal_access_tokens/ (création du jeton, gitlab.com pris en charge)
-#  - https://docs.gitlab.com/security/tokens/access_token_scopes/ (descriptions officielles des scopes)
-#  - https://docs.gitlab.com/api/groups/ (création de sous-groupe : « parent_id », réservée aux utilisateurs
-#    autorisés ; rôle Owner ou Maintainer selon `subgroup_creation_level`)
-# Scopes déduits : `read_api` = « read access to the API » (sondes GET /groups) ; `api` = « complete read and
-# write access to the API » (POST de création de groupe et de dépôt). `read_repository`/`write_repository` ne
-# donnent PAS accès à l'API REST. NON confirmé dans la doc : le rôle minimal pour créer un dépôt dans un groupe
-# (l'adaptateur exige Owner, access_level >= 50, sur le groupe parent À CHAQUE création).
-# Sondeur (RealGitLab.probe) : les scopes viennent de GET /personal_access_tokens/self (réponse : champs
-# `scopes` et `user_id`, https://docs.gitlab.com/api/personal_access_tokens/) ; la sonde d'écriture
-# n'a pas de groupe racine : elle valide le jeton (`usable` = 1 si actif, non révoqué, scope `api` présent).
-# Le rôle Owner du parent est contrôlé à chaque création (GET /groups/:id/members/all/:user_id,
-# https://docs.gitlab.com/api/group_members/ ; `access_level` 50 = Owner).
+version: 2
+# Connexion en un clic (docs/plans/gitlab-mcp-un-clic.md) : points d'accès découverts, client public
+# enregistré automatiquement, PKCE S256, un seul jeton `main` de scope `mcp`. Lectures et créations
+# passent par le serveur MCP seul : l'API REST refuse ce jeton (essai du 2026-12-05,
+# docs/spikes/gitlab-mcp.md).
+auth: oauth
+oauth:
+  resource: https://gitlab.com/api/v4/mcp
+  scopes: [mcp]
+  allowed_hosts: [gitlab.com]
+mcp:
+  url: https://gitlab.com/api/v4/mcp
+  allowed_hosts: [gitlab.com]
+  auth: oauth
 help:
-  url: https://gitlab.com/-/user_settings/personal_access_tokens
   sources:
-    - https://docs.gitlab.com/user/profile/personal_access_tokens/
-    - https://docs.gitlab.com/security/tokens/access_token_scopes/
-    - https://docs.gitlab.com/api/groups/
+    - https://docs.gitlab.com/user/model_context_protocol/mcp_server/
   note: >-
-    Foreman utilise gitlab.com. Créez les deux jetons avec un compte Owner des groupes où Foreman doit créer
-    (le rôle est vérifié à chaque création). Le rôle minimal exact pour créer des dépôts n'est pas confirmé par la documentation.
-    Ne cochez aucun autre droit.
+    Foreman utilise gitlab.com ; un compte de service est conseillé : Foreman agit avec ses droits.
+    Les groupes se créent et se suppriment à la main ; seuls ceux du référentiel gitlab-groups
+    reçoivent des projets. Un droit « manquant » au test signale souvent un accès MCP non autorisé
+    sur le groupe principal.
   steps:
-    - "Connectez-vous à gitlab.com avec un compte Owner des groupes que Foreman doit gérer."
-    - "Ouvrez votre avatar > Modifier le profil > Accès > Jetons d'accès personnels (lien ci-dessous)."
-    - "Dans « Générer un jeton », choisissez « Jeton hérité », puis donnez-lui un nom (par exemple foreman-lecture)."
-    - "Définissez une date d'expiration, puis cochez uniquement le droit indiqué pour ce jeton."
-    - "Cliquez sur « Générer le jeton » et copiez-le tout de suite : GitLab ne l'affichera plus."
-    - "Collez-le ici dans le champ du jeton correspondant, puis enregistrez. Répétez pour le second jeton."
+    - "Sur gitlab.com, autorisez l'accès au serveur MCP sur le groupe principal (propriétaire du groupe)."
+    - "Connectez-vous à gitlab.com avec le compte que Foreman doit utiliser."
+    - "Cliquez sur « Connecter » et acceptez l'autorisation : aucun identifiant ni secret à saisir."
 tokens:
-  read:
-    label: "Lecture : inspecter groupes et projets"
-    scopes: [read_api]
+  main:
+    label: "GitLab : serveur MCP"
+    scopes: [mcp]
+    boundary: "droits GitLab du compte connecté"
     permissions:
-      - name: read_api
-        explanation: "Accès en lecture à l'API (GitLab : « Grants read access to the API for the token's scope »). Sert aux sondes qui listent les groupes."
-  write:
-    label: "Écriture : créer groupes et projets"
-    scopes: [api]
-    boundary: "groupes dont le compte est Owner"
-    permissions:
-      - name: api
-        explanation: "Accès complet en lecture et écriture à l'API (GitLab : « Grants complete read and write access to the API »). Nécessaire pour créer groupes et projets ; read_repository et write_repository ne couvrent que git."
+      - name: mcp
+        explanation: "Accès au serveur MCP de GitLab avec les droits du compte qui autorise."
 tools_enabled_when:
-  gitlab.create_group: [write]
-  gitlab.create_project: [write]
-  gitlab.list_groups: [read]
-  gitlab.list_projects: [read]
-  gitlab.get_project: [read]
-  gitlab.list_branches: [read]
-  gitlab.list_pipelines: [read]
-  gitlab.list_issues: [read]
-  gitlab.list_merge_requests: [read]
-  gitlab.read_file: [read]
+  gitlab.create_project: [main]
+  gitlab.list_groups: [main]
+  gitlab.list_projects: [main]
+  gitlab.get_project: [main]
+  gitlab.list_branches: [main]
+  gitlab.list_pipelines: [main]
+  gitlab.list_issues: [main]
+  gitlab.list_merge_requests: [main]
+  gitlab.read_file: [main]
 probes:
-  - {name: lire_groupes, token: read, call: "GET /groups?per_page=1"}
-  - {name: jeton_ecriture_valide, token: write, call: "GET /personal_access_tokens/self", expects: "usable >= 1"}
-strip_from_results:
-  - "variables[*].value"
+  - {name: connexion_valide, token: main, call: "MCP get_user"}
+  - {name: lire_groupes, token: main, call: "MCP list_groups"}
+strip_from_results: []

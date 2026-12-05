@@ -18,18 +18,18 @@ from foreman.core.planning import (
     build_content,
     content_hash,
 )
-from foreman.core.ports import ConversationMessage, ModelReply, ToolCall
+from foreman.core.ports import ConversationMessage, ToolCall
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import TurnRequest, TurnService
 from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
-from support import NoReads
+from support import ModelReply, NoReads, loop_for, mechanics_catalog, repository
 
 CATALOG_ROOT = Path(__file__).resolve().parents[2] / "catalog"
 PROJECT = UUID("00000000-0000-4000-8000-000000000001")
 SKILL = "gitlab-project-creation"
-ROOT_GROUP: dict[str, JsonValue] = {"parent_group_id": 1000, "name": "Safe Eat", "path": "safe-eat"}
-FROM_STEP_1: dict[str, JsonValue] = {"$from": {"step": 1, "field": "group_id"}}
+REPOSITORY: dict[str, JsonValue] = repository("safe-eat", name="Safe Eat")
+FROM_STEP_1: dict[str, JsonValue] = {"$from": {"step": 1, "field": "project_id"}}
 NESTED: dict[str, JsonValue] = {"a": {"$from": {"step": 1, "field": "web_url"}}}
 
 
@@ -44,7 +44,7 @@ def draft(
         title=title,
         summary="Résumé",
         environment="staging",
-        steps=[DraftStep(step_title, "gitlab.create_group", params or ROOT_GROUP)],
+        steps=[DraftStep(step_title, "gitlab.create_project", params or REPOSITORY)],
         stack={"backend": "go-api", "frontend": "vue-web"},
         skills=skills,
     )
@@ -77,12 +77,12 @@ def test_a_draft_skill_in_a_production_plan_is_refused() -> None:
 def test_the_plan_hash_is_stable_and_changes_with_any_meaningful_byte() -> None:
     catalog = load_catalog(CATALOG_ROOT, environment="staging")
     base = hash_of(catalog, draft())
-    reordered = {"path": "safe-eat", "name": "Safe Eat", "parent_group_id": 1000}
+    reordered = dict(reversed(REPOSITORY.items()))
     assert hash_of(catalog, draft(params=reordered)) == base  # l'ordre des clés est sans effet
     assert hash_of(catalog, draft()) == base  # déterministe
 
     different = {
-        "un paramètre": hash_of(catalog, draft(params={**ROOT_GROUP, "path": "safe-eat-2"})),
+        "un paramètre": hash_of(catalog, draft(params={**REPOSITORY, "path": "safe-eat-2"})),
         "un titre d'étape": hash_of(catalog, draft(step_title="Autre titre")),
         "le titre du plan": hash_of(catalog, draft(title="Autre plan")),
         "un octet de SKILL.md": hash_of(with_skill_bytes(catalog, SKILL, b" "), draft()),
@@ -115,20 +115,20 @@ def proposal(*steps: dict[str, Any], skills: Sequence[str] = (SKILL,)) -> dict[s
 
 
 def group(**extra: Any) -> dict[str, Any]:
-    return {"title": "Groupe", "tool": "gitlab.create_group", "params": ROOT_GROUP, **extra}
+    return {"title": "Groupe", "tool": "gitlab.create_project", "params": REPOSITORY, **extra}
 
 
 def subgroup(parent: Any) -> dict[str, Any]:
-    params = {"parent_group_id": parent, "name": "Backend", "path": "backend"}
-    return {"title": "Sous-groupe", "tool": "gitlab.create_group", "params": params}
+    params = repository("backend", name="Backend", parent=parent)
+    return {"title": "Sous-groupe", "tool": "gitlab.create_project", "params": params}
 
 
 async def turn(arguments: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[UUID, Any]]:
-    catalog = load_catalog(CATALOG_ROOT, environment="staging")
+    catalog = mechanics_catalog(CATALOG_ROOT)
     state, stores = in_memory_stores()
     log = InMemoryEventLog()
     service = TurnService(
-        ProposalProvider(arguments),
+        loop_for(ProposalProvider(arguments)),
         log,
         Planner(catalog, stores.plans, stores.registry),
         InMemoryProjectStore(),
@@ -147,7 +147,7 @@ async def turn(arguments: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[UU
             proposal({"title": "x", "tool": "shell.run", "params": {}}), id="outil-inconnu"
         ),
         pytest.param(
-            proposal(subgroup({"$from": {"step": 2, "field": "group_id"}}), group()),
+            proposal(subgroup({"$from": {"step": 2, "field": "project_id"}}), group()),
             id="reference-vers-l-avant",
         ),
         pytest.param(
@@ -161,11 +161,11 @@ async def turn(arguments: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[UU
             id="chaine-dans-un-parametre-entier",
         ),
         pytest.param(
-            proposal(group(), {**subgroup(1), "params": {**ROOT_GROUP, "name": FROM_STEP_1}}),
+            proposal(group(), {**subgroup(1), "params": {**REPOSITORY, "name": FROM_STEP_1}}),
             id="entier-dans-un-parametre-chaine",
         ),
         pytest.param(
-            proposal(group(), {**subgroup(1), "params": {**ROOT_GROUP, "name": NESTED}}),
+            proposal(group(), {**subgroup(1), "params": {**REPOSITORY, "name": NESTED}}),
             id="reference-imbriquee",
         ),
         pytest.param({**proposal(group()), "title": "plan\x00piege"}, id="caractere-nul"),

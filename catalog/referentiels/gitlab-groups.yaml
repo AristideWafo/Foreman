@@ -1,12 +1,10 @@
-# Valeurs fictives : à remplacer par les groupes réels de l'organisation.
-root_group:
-  id: 1000
-  path: foreman-demo
-  web_url: https://gitlab.example.org/foreman-demo
-teams:
-  - {team: default, parent_group_id: 1000}
+# Valeurs fictives (dépôt public) : à remplacer par les groupes réels de l'organisation.
+# Liste FERMÉE des groupes parents, créés à la main sur GitLab : Foreman ne crée des projets que
+# là, après avoir vérifié que l'identifiant porte bien ce chemin complet (`full_path`).
+groups:
+  - {id: 1001, full_path: foreman-demo/backend, kind: backend}
+  - {id: 1002, full_path: foreman-demo/frontend, kind: frontend}
 conventions:
-  subgroups: [frontend, backend]
   repositories:
     backend: "{slug}-api"
     frontend: "{slug}-web"

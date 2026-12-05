@@ -25,7 +25,11 @@ export function IntegrationHelp({ integration }: { integration: IntegrationView 
         .map((t) => (
           <div key={t.name} className="flex flex-col gap-1">
             <h4 className="font-medium">{t.label}</h4>
-            <p className="text-muted-foreground">Droits à cocher, et uniquement ceux-là :</p>
+            <p className="text-muted-foreground">
+              {integration.auth === "oauth"
+                ? "Droits demandés à l'autorisation :"
+                : "Droits à cocher, et uniquement ceux-là :"}
+            </p>
             <ul className="flex list-disc flex-col gap-1 pl-5">
               {t.permissions.map((p) => (
                 <li key={p.name}>

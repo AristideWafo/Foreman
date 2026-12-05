@@ -26,6 +26,8 @@ type CreateInvitationBody = components["schemas"]["CreateInvitationRequest"];
 export type IntegrationView = components["schemas"]["IntegrationView"];
 export type IntegrationTestResult = components["schemas"]["IntegrationTestResult"];
 export type RightView = components["schemas"]["RightView"];
+export type OAuthView = components["schemas"]["OAuthView"];
+type OAuthStart = components["schemas"]["OAuthStartResponse"];
 export type MemberRole = components["schemas"]["SetRoleRequest"]["role"];
 
 type QuestionBody = components["schemas"]["QuestionAnswerRequest"];
@@ -160,6 +162,9 @@ export const setCredentials = (v: { connector: string; token: string; name?: str
 
 export const revokeCredentials = (connector: string) =>
   request<void>(adminPath(`integrations/${seg(connector)}/credentials`), { method: "DELETE" });
+
+export const startOAuth = (connector: string) =>
+  request<OAuthStart>(adminPath(`integrations/${seg(connector)}/oauth/start`), { method: "POST" });
 
 export const testIntegration = (connector: string) =>
   request<IntegrationTestResult>(adminPath(`integrations/${seg(connector)}/test`), {

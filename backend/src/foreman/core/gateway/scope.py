@@ -1,7 +1,7 @@
 """Périmètre d'un appel : où l'outil a le droit d'agir.
 
-- création : le parent est une racine déclarée par un référentiel, ou une ressource du registre
-  DU PROJET ; exception GitLab : tout groupe (entier > 0), l'adaptateur vérifiant le rôle Owner ;
+- création : le parent est une racine déclarée par un référentiel, rien d'autre. GitLab : la liste
+  FERMÉE de `referentiels/gitlab-groups.yaml` ;
 - mise à jour : la cible est une ressource du registre du projet (de la même famille que l'outil) ;
 - lecture : pas de contrainte de registre.
 
@@ -10,7 +10,6 @@ nouvel outil de création doit donc déclarer ici d'où vient son parent.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
 
@@ -26,22 +25,30 @@ def _environment_roots(catalog: Catalog) -> frozenset[str]:
     return frozenset(environments) if isinstance(environments, dict) else frozenset()
 
 
-def _no_roots(catalog: Catalog) -> frozenset[str]:
-    return frozenset()
+def gitlab_parents(catalog: Catalog) -> Mapping[int, str]:
+    """Groupes parents permis (`gitlab-groups`) : identifiant -> chemin complet attendu. Une
+    entrée mal formée est ignorée : fermé par défaut."""
+    ref = catalog.referentiels.get("gitlab-groups")
+    groups = ref.data.get("groups") if ref is not None else None
+    found: dict[int, str] = {}
+    for entry in groups if isinstance(groups, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        group_id, full_path = entry.get("id"), entry.get("full_path")
+        if type(group_id) is int and group_id > 0 and isinstance(full_path, str) and full_path:
+            found[group_id] = full_path
+    return found
 
 
-@dataclass(frozen=True, slots=True)
-class ParentKind:
-    resource_type: str | None  # famille de registre des parents ; None : seules les racines
-    roots: Callable[[Catalog], frozenset[str]]
-    any_id: bool = False  # tout entier > 0 ; le droit est contrôlé par l'adaptateur
+def _gitlab_roots(catalog: Catalog) -> frozenset[str]:
+    return frozenset(str(group_id) for group_id in gitlab_parents(catalog))
 
 
-# (connecteur, paramètre parent) -> d'où vient le parent
-PARENTS: Final[Mapping[tuple[str, str], ParentKind]] = {
-    # Décision propriétaire : plus de racine fixe ; l'adaptateur exige Owner du parent à l'appel.
-    ("gitlab", "parent_group_id"): ParentKind("gitlab_group", _no_roots, any_id=True),
-    ("server", "environment"): ParentKind(None, _environment_roots),
+# (connecteur, paramètre parent) -> les seuls parents permis, lus dans un référentiel.
+PARENTS: Final[Mapping[tuple[str, str], Callable[[Catalog], frozenset[str]]]] = {
+    # Les groupes sont créés à la main : seul le référentiel les désigne.
+    ("gitlab", "parent_group_id"): _gitlab_roots,
+    ("server", "environment"): _environment_roots,
 }
 
 
@@ -89,24 +96,9 @@ async def in_scope(
     if scope.kind == "read":
         return True
     if scope.kind == "create":
-        kind = PARENTS.get((tool.connector, scope.parent or ""))
+        roots = PARENTS.get((tool.connector, scope.parent or ""))
         parent = _identifier(params.get(scope.parent or ""))
-        if kind is None or parent is None:
-            return False
-        if kind.any_id:
-            if not (parent.isdigit() and int(parent) > 0):
-                return False
-            # Isolation : un groupe enregistré par un autre projet n'est pas un parent permis.
-            if kind.resource_type is not None and await registry.exists_elsewhere(
-                project_id, tool.connector, kind.resource_type, parent
-            ):
-                return False
-            return not await _owned_by_another_project(registry, project_id, tool, params)
-        in_roots = parent in kind.roots(catalog)
-        if not in_roots and not (
-            kind.resource_type is not None
-            and await registry.contains(project_id, tool.connector, kind.resource_type, parent)
-        ):
+        if roots is None or parent is None or parent not in roots(catalog):
             return False
         return not await _owned_by_another_project(registry, project_id, tool, params)
     if tool.registry is None:

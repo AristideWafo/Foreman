@@ -25,6 +25,7 @@ from foreman.core.events import (
     StepStatus,
 )
 from foreman.core.identity import Role
+from foreman.core.oauth import OAuthSetupError
 from foreman.core.projects import Project
 
 
@@ -304,6 +305,15 @@ class SetModelRequest(BaseModel):
     model: Annotated[str, Field(min_length=1, max_length=64)]
 
 
+class OAuthStartResponse(BaseModel):
+    authorize_url: str  # page d'autorisation du fournisseur, à ouvrir par le navigateur
+
+
+class OAuthView(BaseModel):
+    connected_as: str | None = None  # compte connecté chez le fournisseur, s'il est connu
+    error: OAuthSetupError | None = None  # pourquoi la dernière connexion n'a pas démarré
+
+
 class RightView(BaseModel):
     token: str
     right: str
@@ -351,9 +361,11 @@ class LlmView(BaseModel):
 class IntegrationView(BaseModel):
     connector: str
     kind: Literal["llm", "connector"]
-    status: Literal["ok", "incomplete", "revoked", "unprobed"]
+    status: Literal["ok", "incomplete", "revoked", "reauth_required", "unprobed"]
     configured: bool  # tous les jetons déclarés sont enregistrés
     availability: Literal["available", "soon"] = "available"  # « soon » : ni saisie ni test
+    auth: Literal["token", "oauth"] = "token"
+    oauth: OAuthView | None = None  # seulement si `auth` vaut `oauth`
     tokens: list[TokenView]
     help: HelpView | None = None
     rights: list[RightView]  # droits vérifiés par la dernière sonde

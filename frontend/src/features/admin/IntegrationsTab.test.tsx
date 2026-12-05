@@ -31,7 +31,7 @@ const GITLAB = {
   ],
   help: {
     steps: ["Ouvrez votre avatar.", "Générez le jeton."],
-    url: "https://gitlab.com/-/user_settings/personal_access_tokens",
+    url: "https://gitlab.com/-/user_settings/applications",
     sources: ["https://docs.gitlab.com/security/tokens/access_token_scopes/"],
     note: null,
   },
@@ -142,11 +142,11 @@ test("le jeton est vidé à l'envoi et ne reste dans aucun cache", async () => {
   const field = screen.getByLabelText("Jeton gitlab");
   expect(field).toHaveAttribute("type", "password");
   expect(field).toHaveAttribute("autocomplete", "new-password");
-  fireEvent.change(field, { target: { value: "glpat-SECRET" } });
+  fireEvent.change(field, { target: { value: "jeton-SECRET" } });
   fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
   await waitFor(() => expect(server.puts).toHaveLength(1));
   expect(server.puts[0]?.url).not.toContain("SECRET");
-  expect(server.puts[0]?.body).toContain("glpat-SECRET");
+  expect(server.puts[0]?.body).toContain("jeton-SECRET");
   await waitFor(() => expect(screen.queryByLabelText("Jeton gitlab")).not.toBeInTheDocument());
   const cached = JSON.stringify([
     client
@@ -158,7 +158,7 @@ test("le jeton est vidé à l'envoi et ne reste dans aucun cache", async () => {
       .getAll()
       .map((q) => q.state.data),
   ]);
-  expect(cached).not.toContain("glpat-SECRET");
+  expect(cached).not.toContain("jeton-SECRET");
 });
 
 test("serveur et DNS sont « Bientôt disponible », sans saisie ; GitLab reste configurable", async () => {
@@ -181,7 +181,7 @@ test("« Comment configurer ? » affiche étapes et droits lus de l'API, sans re
   expect(screen.getByText("api")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /page de création/ })).toHaveAttribute(
     "href",
-    "https://gitlab.com/-/user_settings/personal_access_tokens",
+    "https://gitlab.com/-/user_settings/applications",
   );
   fireEvent.click(screen.getByRole("button", { name: /Remplacer le jeton/ }));
   const options = screen.getAllByRole("option").map((o) => o.textContent);

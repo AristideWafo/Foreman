@@ -143,26 +143,18 @@
       "card_id": "00000000000040008000000000000004",
       "kind": "plan",
       "title": "Safe Eat : GitLab et déploiement en staging",
-      "summary": "Groupe safe-eat, dépôt safe-eat-api depuis le boilerplate Go, puis préparation du serveur de staging et vérification de santé.",
+      "summary": "Dépôt safe-eat-api dans le groupe existant backend, depuis le boilerplate Go, puis préparation du serveur de staging et vérification de santé.",
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le dépôt safe-eat-api",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
           "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
-          "step": 3,
+          "step": 2,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -170,7 +162,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 4,
+          "step": 3,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -189,8 +181,8 @@
       "skills": [
         {
           "name": "gitlab-project-creation",
-          "version": 1,
-          "sha256": "sha256:0bf151f71687a768eaba0c021e66839b929471072b5052090b5ddf377746a403"
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
         },
         {
           "name": "go-backend-standard",
@@ -207,17 +199,11 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "safe-eat (groupe parent 1000)"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
         },
         {
           "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-api"
-        },
-        {
-          "step": 3,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"

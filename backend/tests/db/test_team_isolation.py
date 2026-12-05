@@ -22,23 +22,20 @@ from foreman.core.planning import Draft, DraftStep, Planner
 from foreman.infra.db import tables as t
 from foreman.infra.db.engine import make_engine
 from foreman.surfaces.web.app import create_app
+from support import repository
 
 PASSWORD = "correct horse battery"  # noqa: S105
 ORIGIN = {"Origin": "http://test"}
 NOT_FOUND = {"error": "not_found"}
 PRODUCTION_PLAN = Draft(
-    title="Groupe",
-    summary="Un groupe",
+    title="Dépôt",
+    summary="Un dépôt",
     environment="production",
-    steps=[
-        DraftStep(
-            "Racine", "gitlab.create_group", {"parent_group_id": 1000, "name": "A", "path": "aa"}
-        )
-    ],
+    steps=[DraftStep("Racine", "gitlab.create_project", repository("aa"))],
 )
 STAGING_PLAN = Draft(
-    title="Groupe",
-    summary="Un groupe",
+    title="Dépôt",
+    summary="Un dépôt",
     environment="staging",
     steps=PRODUCTION_PLAN.steps,
 )
@@ -292,4 +289,4 @@ async def test_a_developer_cannot_validate_their_own_personal_plan_even_in_stagi
     assert (await dev_client.get(f"/api/projects/{project}")).json()["can_approve"] is False
 
     assert (await ops_client.get(f"/api/projects/{project}")).json()["can_approve"] is True
-    assert (await ops_client.post(url, json=body)).status_code == 201  # l'inviteur admin valide
+    assert (await ops_client.post(url, json=body)).status_code == 202  # validé ; reste R8 (admin)

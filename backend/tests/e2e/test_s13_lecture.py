@@ -11,10 +11,11 @@ import pytest
 from s13_run import run_s13
 
 from foreman.core.planning import Planner
-from foreman.core.ports import ModelReply, ToolCall
+from foreman.core.ports import ToolCall
 from foreman.core.turn import TurnRequest, TurnService
 from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
+from support import ModelReply, loop_for
 
 
 @pytest.fixture(autouse=True)
@@ -28,12 +29,12 @@ async def test_s13_one_question_one_read_one_text_answer() -> None:
     calls = [e.data for e in run.events if e.type == "tool_call"]
     assert [(c.tool, c.outcome) for c in calls] == [("gitlab.list_groups", "ok")]  # type: ignore[union-attr]
     messages = [e.data.text for e in run.events if e.type == "message"]  # type: ignore[union-attr]
-    assert len(messages) == 2 and "Legacy" in messages[1]  # question, puis réponse finale seule
+    assert len(messages) == 2 and "backend" in messages[1]  # question, puis réponse finale seule
     audit = await run.state.stores.audit.list_for_project(run.project_id)
     assert [(a.rule_id, a.decision) for a in audit] == [("R1-lecture", "executed")]
 
 
-class ScriptedProvider:
+class OneReply:
     def __init__(self, reply: ModelReply) -> None:
         self.reply = reply
 
@@ -59,7 +60,7 @@ class SlowReads:
 async def play(
     reply: ModelReply, read_cost_s: float = 0.0
 ) -> tuple[list[str], list[int], list[str]]:
-    """Joue un tour sur la vraie gateway et le faux GitLab ; rend codes d'erreur et groupes."""
+    """Joue un tour sur la vraie gateway et le faux GitLab ; rend codes d'erreur et dépôts."""
     state = (await run_s13()).state
     catalog = load_catalog(environment="staging")
     budget = catalog.policy.budgets.per_turn.model_copy(update={"max_model_calls": 6})
@@ -69,7 +70,7 @@ async def play(
     slow = SlowReads(state.gateway, clock, read_cost_s)
     log, project_id = InMemoryEventLog(), (await state.projects.create("P")).id
     service = TurnService(
-        ScriptedProvider(reply),
+        loop_for(OneReply(reply)),
         log,
         Planner(catalog, stores.plans, stores.registry),
         InMemoryProjectStore(),
@@ -82,8 +83,8 @@ async def play(
     events = await log.read_after(project_id, 0)
     codes = [e.data.code for e in events if e.type == "error"]  # type: ignore[union-attr]
     texts = [e.data.text for e in events if e.type == "message"]  # type: ignore[union-attr]
-    groups = sorted(state.gateway._adapters["gitlab"].groups)  # type: ignore[union-attr]
-    return codes, groups, texts
+    projects = sorted(state.gateway._backends["mcp"]["gitlab"].projects)  # type: ignore[union-attr,attr-defined]
+    return codes, projects, texts
 
 
 async def test_a_sixth_tool_round_stops_with_budget_exceeded() -> None:
@@ -91,12 +92,12 @@ async def test_a_sixth_tool_round_stops_with_budget_exceeded() -> None:
     assert codes == ["budget_exceeded"]
 
 
-async def test_a_write_called_directly_in_chat_is_unknown_tool_and_creates_no_group() -> None:
+async def test_a_write_called_directly_in_chat_is_unknown_tool_and_creates_no_project() -> None:
     write = ModelReply(
-        "", (ToolCall("gitlab.create_group", {"parent_group_id": 1000, "name": "x"}),)
+        "", (ToolCall("gitlab.create_project", {"parent_group_id": 1001, "name": "x"}),)
     )
-    codes, groups, _ = await play(write)
-    assert codes == ["unknown_tool"] and groups == (await play(ModelReply("ok")))[1]
+    codes, projects, _ = await play(write)
+    assert codes == ["unknown_tool"] and projects == (await play(ModelReply("ok")))[1]
 
 
 async def test_reads_that_use_up_the_turn_duration_stop_the_turn() -> None:

@@ -394,6 +394,7 @@ ReadErrorCode = Literal[
     "permission_missing",
     "timeout",
     "foreign_resource",
+    "rate_limited",
     "adapter_error",
     "adapter_defect",
     "invalid_output",
