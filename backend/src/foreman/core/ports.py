@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 from uuid import UUID
 
-from pydantic import JsonValue
+from pydantic import JsonValue, SecretStr
 
 from foreman.core.events import AnyEvent, ClarificationQuestion, EventData
 from foreman.core.identity import Member, Role
@@ -138,6 +138,18 @@ class ToolAdapter(Protocol):
     async def execute(
         self, tool: str, params: Mapping[str, JsonValue], idempotency_key: str
     ) -> AdapterResult: ...
+
+
+class AccessTokens(Protocol):
+    """Jeton Bearer d'UN connecteur, relu à chaque appel. Lève `PermissionMissing` s'il n'y en a
+    pas ou s'il n'est plus accepté.
+
+    Même signature que `core.oauth.AccessTokens` des lots OAuth (absent de cette branche). Au
+    raccordement : un seul port, et `OAuthError` (`not_connected`, `reauth_required`,
+    `client_missing`) devient `PermissionMissing`, le reste `AdapterError`.
+    """
+
+    async def bearer(self) -> SecretStr: ...
 
 
 @dataclass(frozen=True, slots=True)

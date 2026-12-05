@@ -29,11 +29,17 @@ def test_the_container_bounds_graceful_shutdown() -> None:
     assert "--timeout-graceful-shutdown" in cmd
 
 
-def test_no_mcp_outside_the_gateway() -> None:
-    """ADR 0003 : aucun serveur MCP ni `mcp_servers` ; la gateway reste le seul chemin."""
-    pattern = re.compile(r"mcp_servers|^\s*(import|from)\s+mcp\b", re.M)
-    found = [p.name for p in SRC.rglob("*.py") if pattern.search(p.read_text())]
-    assert not found, f"MCP interdit (ADR 0003) : {found}"
+def test_mcp_is_only_imported_under_infra_mcp() -> None:
+    """ADR 0005 : le SDK `mcp` vit sous `infra/mcp` ; `mcp_servers` (LLM) est interdit partout."""
+    sdk = re.compile(r"^\s*(import|from)\s+mcp(_types)?\b", re.M)
+    client = SRC / "infra" / "mcp"
+    found = [
+        str(p.relative_to(SRC))
+        for p in SRC.rglob("*.py")
+        if "mcp_servers" in (text := p.read_text())
+        or (sdk.search(text) and not p.is_relative_to(client))
+    ]
+    assert not found, f"MCP hors de infra/mcp (ADR 0005) : {found}"
 
 
 def test_strands_is_only_a_model_layer() -> None:
