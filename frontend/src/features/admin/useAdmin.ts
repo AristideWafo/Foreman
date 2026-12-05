@@ -106,12 +106,18 @@ export const useSetCredentials = () => useSecretSave(setCredentials);
 
 /** Demande l'URL d'autorisation et y navigue, en `https` seulement. */
 export function useStartOAuth() {
+  const queryClient = useQueryClient();
   const { run, isPending, error } = useUncachedAction();
   const start = (connector: string) =>
     run(async () => {
-      const { authorize_url } = await startOAuth(connector);
-      if (new URL(authorize_url).protocol !== "https:") throw new Error("authorize_url_refused");
-      window.location.assign(authorize_url);
+      try {
+        const { authorize_url } = await startOAuth(connector);
+        if (new URL(authorize_url).protocol !== "https:") throw new Error("authorize_url_refused");
+        window.location.assign(authorize_url);
+      } finally {
+        // La raison d'un échec (`oauth.error`) est dans la liste ; un succès l'efface.
+        await queryClient.invalidateQueries({ queryKey: ["admin", "integrations"] });
+      }
     });
   return { start, isPending, error };
 }

@@ -224,6 +224,7 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
       {oauth && integration.oauth ? (
         <OAuthConnection
           connector={connector}
+          oauth={integration.oauth}
           reconnect={integration.configured || integration.status === "reauth_required"}
         />
       ) : null}

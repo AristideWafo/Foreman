@@ -270,15 +270,14 @@ serveur refuse de toute façon). Une ligne par connecteur (GitLab, Docker, serve
 
 ### Connexion OAuth (GitLab)
 
-Quand l'API déclare `auth = "oauth"`, la ligne n'a ni champ de jeton, ni menu « Jeton à enregistrer », ni
-« Configurer ». Elle affiche en ligne :
+Quand l'API déclare `auth = "oauth"`, la ligne n'a **aucun champ** : ni jeton, ni identifiant, ni secret, ni
+« Configurer ». Elle affiche :
 
-- **« Application OAuth »** : `client_id` (texte) et `client_secret` (`type="password"`,
-  `autocomplete="new-password"`, vidé dès l'envoi, jamais en cache ni en URL), « Enregistrer l'application »
-  (`outline`) et `Badge` « Application enregistrée ».
-- **URI de redirection** en `code`, avec « Copier ».
-- **Un seul bouton** « Connecter » / « Reconnecter » (action principale), désactivé tant que
-  `client_configured` est faux ; il navigue vers `authorize_url`, en `https` seulement.
+- « Connecté en tant que … » si `oauth.connected_as` est connu (pas encore fourni par le serveur).
+- **Un seul bouton** « Connecter GitLab » / « Reconnecter GitLab » (action principale) ; il navigue vers
+  `authorize_url`, en `https` seulement.
+- `oauth.error` : `Alert` `destructive` avec un texte fixe par raison (enregistrement refusé par GitLab, trop
+  d'essais, configuration refusée, GitLab injoignable). La liste est relue après chaque essai de connexion.
 - Statut `reauth_required` : `Badge` `destructive` « Reconnexion requise ».
 - « Tester » inchangé ; « Déconnecter » (compte connecté) passe par `ConfirmDialog`.
 
