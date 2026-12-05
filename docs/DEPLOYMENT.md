@@ -342,12 +342,23 @@ ci-dessous), les outils GitLab échouent (`PermissionMissing`).
 3. `FOREMAN_PUBLIC_URL=https://<domaine>` dans `.env` : l'URI de redirection en est déduite.
 4. Connecter GitLab depuis Administration > Intégrations juste après le déploiement.
 
-### Connexion en un clic (migration `0010`)
+### Connexion en un clic (migration `0010`) et passage au serveur MCP
 
-1. **Ne pas déployer en production avant le passage des lectures au serveur MCP** (lot 3 de
-   `docs/plans/gitlab-mcp-un-clic.md`) : le jeton `mcp` est refusé par l'API REST, aucun outil GitLab ne marcherait.
-2. **`pg_dump` avant** : `0010` supprime l'application OAuth saisie à la main et son jeton de scope `api`.
-3. Sur gitlab.com, supprimer ensuite l'ancienne application « Foreman » (ou révoquer son autorisation) : la migration
+1. Sur gitlab.com : autoriser l'accès au serveur MCP sur le groupe principal ; créer à la main les groupes qui
+   recevront des dépôts.
+2. Dans le catalogue déployé, remplacer les valeurs fictives de `referentiels/gitlab-groups.yaml` par les
+   identifiants et chemins réels (ne pas les committer : dépôt public). Référentiel vide : le démarrage échoue.
+3. **`pg_dump` avant** : `0010` supprime l'application OAuth saisie à la main et son jeton de scope `api`.
+4. **Aucune exécution active avec une étape `create_group`** (l'outil n'existe plus) :
+
+   ```sql
+   SELECT e.id, e.state FROM executions e JOIN execution_steps s ON s.execution_id = e.id
+   WHERE e.state = 'running' AND s.tool = 'gitlab.create_group';
+   ```
+
+5. La skill `gitlab-project-creation` et le prompt système doivent avoir reçu
+   `docs/propositions/gitlab-sans-groupe.patch` (appliqué par le propriétaire) : sans lui, le catalogue ne se charge pas.
+6. Sur gitlab.com, supprimer ensuite l'ancienne application « Foreman » (ou révoquer son autorisation) : la migration
    ne révoque rien chez GitLab.
 
 **Plans en attente** : la PR #302 change `budgets.per_turn` de `catalog/policy/matrix.yaml`, donc `policy_sha256` ;
@@ -360,9 +371,10 @@ Vérifications :
    **Attention** : un état mémorisé avec les anciens scopes `simulated.*` est obsolète ; cliquer Tester pour le
    rafraîchir.
 3. Le modèle Anthropic est choisi dans la même page.
-4. Scénario d'essai : poser des questions de lecture (groupes, projets, un fichier) ; puis demander une création,
-   vérifier la carte de plan (groupe parent), approuver avec un admin, constater le groupe créé (description
-   `managed-by=foreman`).
+4. Scénario d'essai : poser des questions de lecture (groupes, projets, un fichier) ; puis, en administrateur,
+   demander un dépôt dans un groupe du référentiel, vérifier la carte de plan (chemin du groupe parent), valider puis
+   approuver, et constater sur gitlab.com le dépôt créé **dans ce groupe** (pas dans l'espace personnel), privé,
+   description `managed-by=foreman`.
 5. Aucun secret dans les journaux : `docker logs <app> 2>&1 | grep -cE 'access_token|refresh_token|client_secret|Bearer '`
    doit afficher `0` (le `code` de l'URL de retour y figure, c'est attendu).
 6. Audit des appels GitLab :

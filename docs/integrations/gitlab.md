@@ -7,38 +7,47 @@ Séries de PR : #300 à #305 (ticket #299).
 
 - **Lire** (sans plan, ni carte, ni approbation) : 8 outils de classe `read`, appelés directement par le modèle
   pendant un tour de chat, via `Gateway.read`.
-- **Écrire** : `gitlab.create_group` et `gitlab.create_project` ne sont jamais exposés au modèle comme outils.
-  Il les propose comme étapes de `propose_plan` ; un admin approuve, puis le moteur exécute.
+- **Écrire** : un seul outil, `gitlab.create_project`, jamais exposé au modèle. Il le propose comme étape de
+  `propose_plan` ; un admin approuve, puis le moteur exécute. **Les groupes se créent et se suppriment à la main.**
 
-> **État transitoire** (lots 1, 2 et 4 de `docs/plans/gitlab-mcp-un-clic.md`) : la connexion utilise un jeton de
-> scope `mcp`, que l'API REST de gitlab.com refuse (403). Les lectures et créations ci-dessous, encore en REST, sont
-> donc **indisponibles avec le vrai GitLab** jusqu'au passage au serveur MCP (lot 3) ; le faux reste utilisable.
+Tout passe par le **serveur MCP** de GitLab (`https://gitlab.com/api/v4/mcp`) : l'API REST refuse le jeton `mcp`.
 
 ## Les 8 outils de lecture
 
-| Outil | Rôle |
-| --- | --- |
-| `gitlab.list_groups` | Liste les groupes |
-| `gitlab.list_projects` | Liste les projets d'un groupe (`group_id`, `search` facultatif) |
-| `gitlab.get_project` | Détail d'un projet |
-| `gitlab.list_branches` | Branches d'un projet |
-| `gitlab.list_pipelines` | Pipelines d'un projet |
-| `gitlab.list_issues` | Tickets d'un projet |
-| `gitlab.list_merge_requests` | Merge requests d'un projet |
-| `gitlab.read_file` | Contenu d'un fichier texte (`project_id`, `path`, `ref` facultatif) |
+| Outil du catalogue | Outil MCP | Paramètres |
+| --- | --- | --- |
+| `gitlab.list_groups` | `list_groups` | `group_id`, `search`, `first`, `after` (facultatifs) |
+| `gitlab.list_projects` | `list_projects` | `group_id`, `search`, `first`, `after` |
+| `gitlab.get_project` | `get_project` | `project_id` |
+| `gitlab.list_branches` | `list_branches` | `id` du projet, `page`, `per_page` |
+| `gitlab.list_pipelines` | `list_pipelines` | `id` du projet, `page`, `per_page` |
+| `gitlab.list_issues` | `list_work_items` (`types: ["ISSUE"]`) | `project_id`, `state` |
+| `gitlab.list_merge_requests` | `list_merge_requests` | `project_id`, `state` |
+| `gitlab.read_file` | `get_repository_file` | `project_id`, `file_path`, `ref` |
 
-Bornes (imposées par l'adaptateur, pas par le modèle) :
+Les identifiants de lecture sont des **chaînes** ; la liste exacte des paramètres est celle des YAML.
 
-- **10 éléments par page**, `page` de 1 à **10** au plus. Titres coupés à 80 caractères, 5 étiquettes de 20
-  caractères au plus. Filet de **3500 octets par réponse** : les derniers éléments peuvent être écartés.
-- **`read_file`** : contenu coupé à **480 caractères** (`truncated: true` au-delà), fichier de 64 Kio au plus ;
-  contenu masqué ligne par ligne. La gateway coupe chaque chaîne à 500 caractères et borne la sortie à 4 Kio.
-- **Fichiers refusés** : `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `*.p12`,
-  `*.pfx`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `*.tfstate`, `*.tfvars` ; binaires et fichiers de plus de 64 Kio.
+Bornes :
+
+- 10 éléments par réponse par défaut, titres coupés à 80 caractères, filet de **3500 octets** (les derniers éléments
+  peuvent être écartés sans le dire). La gateway projette la réponse sur `output:` (tout autre champ est écarté),
+  coupe chaque chaîne à 500 caractères et borne la sortie à 4 Kio.
+- **`read_file`** : 100 lignes demandées, contenu coupé à **480 caractères** (`truncated: true`), puis masqué.
+- **Fichiers refusés par la gateway** avant tout appel (`core/gateway/secret_files.py`) : `.env`, fichiers de clés,
+  `*.tfstate`, `*.tfvars`, `.npmrc`, `.git-credentials`, etc.
+- Une réponse méconnaissable est une **erreur**, jamais une liste vide.
+- **Limite de débit** (HTTP 429, observée à l'essai en rafale) : un appel par lecture, au plus quatre par création,
+  aucun réessai ; l'échec porte le code `rate_limited`. Attendre quelques minutes.
 - `Gateway.read` refuse les connecteurs non `available` (serveur, DNS).
 - **Les lectures ne sont pas bornées au projet** : tout membre peut lire tout dépôt visible par le compte connecté à
   la plateforme (décision assumée).
-- Les champs renvoyés sont une liste d'autorisation (par exemple `runners_token` n'en fait pas partie).
+
+**Formes de réponse non capturées** (branches, pipelines, merge requests, work items, fichier, `get_project`,
+`save_project`) : l'adaptateur les lit de façon tolérante, sans certitude. Pour les relever, en lecture seule :
+
+```sh
+uv run --no-project python scripts/essai_gitlab_mcp.py --groupe <id> --projet <id> --fichier README.md
+```
 
 ## Connexion en un clic
 
@@ -61,8 +70,9 @@ Au clic (`POST .../oauth/start`) :
 L'URI de retour est `<FOREMAN_PUBLIC_URL>/api/admin/integrations/gitlab/oauth/callback`.
 
 Si le démarrage échoue, `oauth.error` de la liste des intégrations dit pourquoi : `registration_disabled`
-(désactivé par un administrateur GitLab : aucun repli par saisie), `registration_throttled`, `metadata_refused`,
-`unavailable`. Cette raison vit en mémoire du processus.
+(désactivé par un administrateur GitLab : aucun repli par saisie), `registration_refused` (demande refusée, par
+exemple URI de retour), `registration_throttled`, `metadata_refused`, `unavailable`. Cette raison vit en mémoire du
+processus et s'efface à la tentative suivante.
 
 **Limite connue** : si l'application enregistrée est supprimée chez GitLab pendant que Foreman est déconnecté, GitLab
 affiche l'erreur sur sa page et Foreman n'en sait rien. Supprimer alors le secret
@@ -74,8 +84,8 @@ affiche l'erreur sur sa page et Foreman n'en sait rien. Supprimer alors le secre
   `state` ni `error`. Le `state` est à usage unique, valable 10 minutes et lié à la session et au compte qui a
   démarré ; le rôle `org_admin` est revérifié. Le cookie de session (`SameSite=lax`) accompagne cette navigation.
   Limite : 10 demandes par minute et par administrateur.
-- Une sonde suit toute connexion réussie (`GET /oauth/token/info` et liste des groupes). Tant que les lectures sont en
-  REST, la liste des groupes est refusée : statut `incomplete`.
+- Une sonde suit toute connexion réussie : deux lectures MCP (`get_user`, `list_groups`). Un droit « manquant »
+  signale souvent un accès MCP non autorisé sur le groupe principal.
 - Jeton d'accès de 7200 s, rafraîchi avec rotation. Refusé au rafraîchissement : statut `reauth_required`.
 - « Déconnecter » (`DELETE .../credentials`) supprime les jetons locaux puis les révoque chez GitLab au mieux
   (échec : `oauth_revoke_failed` dans les journaux ; vérifier alors sur gitlab.com, Authorized applications).
@@ -99,22 +109,30 @@ GitLab est remontée, elle ne bascule pas sur le faux. En développement local s
 
 ## Flux d'écriture
 
-1. Le modèle propose un plan (`propose_plan`) ; le parent est celui que **l'utilisateur désigne** (jamais choisi sur
-   la foi d'un contenu lu), et le `full_path` du parent figure dans le titre de l'étape. La carte affiche le groupe parent.
-2. Un admin approuve (matrice R1-R10 inchangée : un membre propose, l'admin approuve).
+**Avant** : créer les groupes à la main sur gitlab.com, puis inscrire leur identifiant et leur chemin complet dans
+`catalog/referentiels/gitlab-groups.yaml` (le fichier livré ne contient que des valeurs fictives : le dépôt est
+public, la vraie liste reste dans le catalogue déployé).
+
+1. Le modèle propose un plan (`propose_plan`) ; le parent est un groupe du référentiel désigné par l'utilisateur
+   (jamais choisi sur la foi d'un contenu lu) ; la carte affiche son chemin. Limite : le modèle ne lit pas le
+   référentiel, l'utilisateur doit nommer le groupe.
+2. `create_project` est `irreversible` : règle R8. Le demandeur doit être `team_admin` ou `org_admin` (le plan d'un
+   développeur est refusé à la validation), puis validation du plan **et** approbation administrateur (un
+   `team_admin` n'approuve pas son propre plan ; un `org_admin` le peut, c'est audité). Le
+   rôle est celui tenu **dans l'équipe du projet** : dans son équipe personnelle tout compte est `team_admin`, et les
+   deux validations reviennent à son inviteur (ou à un `org_admin`).
 3. Le moteur exécute avec le jeton de la connexion.
 
-Règles de l'adaptateur réel :
+Règles de l'adaptateur réel (détail et risque accepté : ADR 0005) :
 
-- **Parent** : `parent_group_id` est un entier > 0 ; il n'y a plus de groupe racine fixe. Le droit est vérifié
-  **à chaque création** sur le compte connecté à la plateforme (pas sur l'utilisateur) : il doit être
-  **Owner** (niveau GitLab 50) du groupe parent, sinon `PermissionMissing` et aucun POST. La vraie garde est
-  l'approbation admin.
-- **Isolation entre projets** conservée : un parent enregistré pour un autre projet donne `scope_violation`.
-- **Marquage** : tout groupe ou projet créé porte `managed-by=foreman` dans sa description, visibilité privée.
-- **Idempotence** : lecture puis création ; un existant marqué est réutilisé (`created=False`) ; un existant non
-  marqué est refusé (`ForeignResource`).
-- **Boilerplate** (go-api, vue-web) : le dépôt est créé vide avec un README, le boilerplate est seulement noté dans la
+- Parent hors référentiel : refus avant tout appel. Puis `get_group` doit rendre le chemin attendu.
+- `list_projects` avant de créer ; recherche incomplète : refus.
+- `save_project` avec `namespace_id`, `name`, `path`, `visibility: private`, `initialize_with_readme`, et une
+  description portant `managed-by=foreman`. Aucun champ ne désigne un projet existant.
+- Un projet existant n'est réutilisé que s'il est au registre du projet Foreman, sinon `foreign_resource`.
+- Si la réponse est perdue après la création (délai, arrêt), la relance finit en `foreign_resource` : refus par
+  prudence ; vérifier sur GitLab.
+- **Boilerplate** (go-api, vue-web) : le dépôt est créé avec un README, le boilerplate est seulement noté dans la
   description. L'import réel n'est pas fait (décision n°2 de la ROADMAP).
 
 ## Boucle d'outils et budgets

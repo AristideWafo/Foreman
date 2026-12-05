@@ -10,7 +10,12 @@ liste des outils, un rafraîchissement, puis révocation. Il n'écrit rien dans 
 Aucun jeton, code ou secret n'est affiché ni écrit : les réponses d'outils sont réduites
 à leur forme (clés et types), et les fichiers sont refusés s'ils contiennent une valeur sensible.
 
-    uv run --no-project python scripts/essai_gitlab_mcp.py [--groupe ID_OU_CHEMIN]
+Avec --groupe et --projet, il relève aussi la forme des lectures de Foreman, un appel à la fois,
+espacés (le serveur limite le débit) et arrêtés au premier HTTP 429. `save_project` n'est jamais
+appelé : sa réponse ne se relève pas en lecture seule.
+
+    uv run --no-project python scripts/essai_gitlab_mcp.py [--groupe ID_OU_CHEMIN] \
+        [--projet ID_OU_CHEMIN] [--fichier README.md]
 """
 
 import argparse
@@ -32,6 +37,7 @@ from pathlib import Path
 CALLBACK_PATH = "/api/admin/integrations/gitlab/oauth/callback"
 PROTOCOL = "2025-06-18"
 MAX_BODY = 1024 * 1024
+PAUSE_S = 3  # entre deux appels d'outils
 SENSITIVE: set[str] = set()
 
 
@@ -320,7 +326,30 @@ def call_shape(mcp, name, arguments):
     }
 
 
-def explore(mcp, group, report):
+def planned_reads(group, project, file_path):
+    """Les lectures de Foreman, à une ligne par appel : (outil, arguments)."""
+    calls = [("get_user", {"me": True}), ("list_groups", {"first": 1})]
+    if group:
+        calls += [
+            ("get_group", {"group_id": group}),
+            ("list_projects", {"group_id": group, "first": 1}),
+        ]
+    if project:
+        calls += [
+            ("get_project", {"project_id": project}),
+            ("list_branches", {"id": project, "per_page": 1}),
+            ("list_pipelines", {"id": project, "per_page": 1}),
+            ("list_merge_requests", {"project_id": project, "state": "all", "first": 1}),
+            ("list_work_items", {"project_id": project, "types": ["ISSUE"], "first": 1}),
+            (
+                "get_repository_file",
+                {"project_id": project, "file_path": file_path, "ref": "HEAD", "limit": 1},
+            ),
+        ]
+    return calls
+
+
+def explore(mcp, args, report):
     hello = {"name": "foreman-essai", "version": "0"}
     mcp.send("initialize", {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": hello})
     mcp.send("notifications/initialized", notify=True)
@@ -334,18 +363,15 @@ def explore(mcp, group, report):
     report["outils"] = tools
     names = {tool.get("name") for tool in tools}
     print(f"{len(tools)} outils listés.")
-    if "get_user" in names:
-        report["formes"]["get_user"] = call_shape(mcp, "get_user", {})
-    if group and "get_group" in names:
-        schema = next(t for t in tools if t.get("name") == "get_group").get("inputSchema", {})
-        key = next(
-            (k for k in ("group_id", "id", "full_path") if k in schema.get("properties", {})), None
-        )
-        report["formes"]["get_group"] = (
-            call_shape(mcp, "get_group", {key: group})
-            if key
-            else {"erreur": "paramètre de groupe non reconnu"}
-        )
+    for name, arguments in planned_reads(args.groupe, args.projet, args.fichier):
+        if name not in names:
+            continue
+        time.sleep(PAUSE_S)
+        found = report["formes"][name] = call_shape(mcp, name, arguments)
+        if "HTTP 429" in str(found.get("erreur", "")):
+            print("Limite de débit atteinte : relevé arrêté, réessayez plus tard.")
+            break
+        print(f"forme relevée : {name}")
 
 
 def write(folder, report):
@@ -403,7 +429,7 @@ def run(args, report):
         bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
         status, _, _ = http("GET", f"{base}/api/v4/user", headers=bearer)
         result["api_rest_avec_jeton_mcp"] = status
-        explore(Mcp(mcp_url, tokens["access_token"]), args.groupe, report)
+        explore(Mcp(mcp_url, tokens["access_token"]), args, report)
     finally:
         statuses = []
         for key in ("refresh_token", "access_token"):
@@ -424,9 +450,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="https://gitlab.com")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument(
-        "--groupe", help="groupe de test (ID ou chemin) pour lire la forme de get_group"
-    )
+    parser.add_argument("--groupe", help="groupe de test (ID ou chemin)")
+    parser.add_argument("--projet", help="dépôt de test (ID ou chemin) : lectures de projet")
+    parser.add_argument("--fichier", default="README.md", help="fichier de test du dépôt")
     parser.add_argument("--sortie", type=Path, default=Path("docs/spikes/gitlab-mcp"))
     parser.add_argument(
         "--attente", type=int, default=300, help="secondes d'attente du retour navigateur"

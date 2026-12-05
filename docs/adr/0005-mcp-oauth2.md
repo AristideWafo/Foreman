@@ -27,12 +27,34 @@ Pour chaque intégration, dans cet ordre :
 
 Le port `ToolAdapter` (`core/ports.py`) **est** le `ToolBackend` du plan : pas de second port. Un outil déclare
 `backend: rest | mcp` (et `mcp_tool` pour MCP) ; la gateway choisit l'adaptateur par connecteur et backend, et
-audite le backend de chaque lecture. Le catalogue refuse un outil MCP d'une autre classe que `read`.
+audite le backend de chaque lecture. Le client (`infra/mcp`, HTTP streamable seul) reçoit son jeton par le port
+`AccessTokens` de `core/oauth.py` : après un 401, un rafraîchissement, puis `reauth_required`. Aucun autre réessai
+(un 429 remonte tel quel).
 
-Le client (`infra/mcp`, HTTP streamable seul) reçoit son jeton par le port `AccessTokens` (`core/ports.py`).
-**Raccordement restant** : fusionner ce port avec `core/oauth.py` des lots OAuth, traduire `OAuthError` en
-`PermissionMissing` ou `AdapterError`, et construire les adaptateurs `mcp_adapters` dans `bootstrap/adapters.py`.
-D'ici là, un outil `backend: mcp` au catalogue fait échouer le démarrage.
+**Écriture par MCP, fermée** : un outil `backend: mcp` qui n'est pas `read` est refusé au chargement du catalogue,
+sauf s'il figure dans la table `MCP_WRITES` (`core/catalog.py`, figée par test) avec exactement le même outil MCP et
+les mêmes paramètres, en `write_registry`, `irreversible`, `lookup_then_create` et portée `create`. Une seule entrée :
+`gitlab.create_project` → `save_project`. `save_project` sait aussi **modifier** un projet : aucun paramètre désignant
+un projet existant n'est déclaré, et l'adaptateur construit ses arguments un à un.
+
+## Création de projet GitLab : ce qui remplace le contrôle « Owner »
+
+Le jeton `mcp` est refusé par l'API REST (essai du 2026-12-05, `docs/spikes/gitlab-mcp.md`) : le niveau d'accès du
+compte sur le groupe parent ne peut plus être vérifié. **Décision du propriétaire** (choix « B » : lectures et
+création ensemble) : ce contrôle est remplacé par quatre verrous.
+
+1. Parent limité à la liste fermée de `catalog/referentiels/gitlab-groups.yaml` : refus avant tout appel (portée
+   de la gateway, puis adaptateur).
+2. `get_group(parent)` doit rendre le même identifiant et le `full_path` attendu.
+3. Approbation du plan : l'outil est `irreversible` (règle R8 : demandeur `team_admin` ou `org_admin`, validation du
+   plan puis approbation administrateur) ; le moteur seul l'appelle.
+4. Droits GitLab du compte connecté (compte de service conseillé).
+
+S'y ajoutent : `namespace_id` toujours envoyé (sans lui GitLab crée dans l'espace personnel) ; lecture avant
+création ; un projet existant hors du registre du projet Foreman est refusé (`foreign_resource`).
+
+**Risque accepté** : Foreman peut créer un projet dans un groupe du référentiel où le compte n'est pas Owner, si son
+rôle GitLab le permet. Le référentiel devient une pièce de sécurité : toute modification se relit comme du code.
 
 ## Conséquences
 
@@ -45,18 +67,20 @@ D'ici là, un outil `backend: mcp` au catalogue fait échouer le démarrage.
 
 ## Non validé
 
-Aucun serveur MCP n'a été appelé. Scopes, noms d'outils et rafraîchissement sans navigateur restent à vérifier
-pour GitLab, OVHcloud et Cloudflare.
+Vérifiés par l'essai GitLab : découverte, enregistrement, scope `mcp`, rafraîchissement, schémas d'entrée des outils,
+formes de `get_user`, `get_group`, `list_groups`, `list_projects`. **Non capturées** : les réponses de `save_project`,
+`get_project`, `get_repository_file`, `list_branches`, `list_pipelines`, `list_merge_requests` et
+`list_work_items`. OVHcloud et Cloudflare : aucun serveur appelé.
 
-## Décisions du propriétaire (2026-12-04)
+## Décisions du propriétaire (2026-12-04, amendées le 2026-12-05)
 
 - **Un seul jeton par intégration** : plus de paire lecture et écriture. Remplace le D2 de `oauth-gitlab.md`
   et confirme le D2 de `mcp-integrations.md`.
 - Connexion OAuth2 par organisation.
-- Écritures GitLab en API directe tant que MCP ne permet pas de vérifier le rôle Owner.
+- GitLab : lectures et création de projet par MCP ; les groupes se créent et se suppriment à la main.
 
 **Risque accepté** : le jeton utilisé en lecture peut aussi écrire. Atténuations obligatoires : les outils
 d'écriture ne sont jamais présentés au modèle, seul le moteur les appelle après approbation, outils déclarés
-en YAML, vérification du rôle Owner à chaque création.
+en YAML, table `MCP_WRITES` fermée, parent pris dans le référentiel.
 
 `docs/plans/mcp-integrations.md` reste la base ; l'ADR 0006 change son hypothèse sur la boucle.
