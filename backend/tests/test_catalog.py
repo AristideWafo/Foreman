@@ -874,27 +874,27 @@ def test_startup_fails_clearly_on_a_missing_catalog_or_a_draft_skill_in_producti
 def test_gitlab_help_is_declared_with_explicit_labels() -> None:
     gitlab = load_catalog(CATALOG_DIR, environment="staging").connectors["gitlab"]
     assert gitlab.help is not None and gitlab.help.steps and gitlab.help.sources
-    assert gitlab.help.url is not None and gitlab.help.url.startswith("https://gitlab.com/")
+    assert gitlab.help.url is None  # rien à créer à la main
     assert {n: [p.name for p in t.permissions] for n, t in gitlab.tokens.items()} == {
-        "main": ["api"],
+        "main": ["mcp"],
     }
-    assert gitlab.auth == "oauth" and gitlab.oauth is not None and gitlab.oauth.scopes == ["api"]
+    assert gitlab.auth == "oauth" and gitlab.oauth is not None and gitlab.oauth.scopes == ["mcp"]
     assert all(t.label not in {n, "read", "write"} for n, t in gitlab.tokens.items())
 
 
-def test_oauth_urls_must_be_https() -> None:
+def test_oauth_urls_must_be_https_on_an_allowed_host() -> None:
     path = DEFAULT_TOOLS_ROOT / "gitlab" / "connector.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    urls = {
-        "authorize_url": "https://gitlab.com/oauth/authorize",
-        "token_url": "https://gitlab.com/oauth/token",
-        "revoke_url": "https://gitlab.com/oauth/revoke",
-        "token_info_url": "https://gitlab.com/oauth/token/info",
-    }
-    data |= {"auth": "oauth", "oauth": {**urls, "scopes": ["api"]}}
+    declared = data["oauth"]
     assert parse_connector(dump(data), "connector.yaml").auth == "oauth"
-    for field, url in urls.items():
-        for bad in (url.replace("https:", "http:"), "https://user@gitlab.com/oauth"):
-            data["oauth"] = {**urls, "scopes": ["api"], field: bad}
+    for field in ("resource", "token_info_url"):
+        url = declared[field]
+        for bad in (
+            url.replace("https:", "http:"),
+            "https://user@gitlab.com/oauth",
+            url.replace("gitlab.com", "gitlab.example.org"),
+            url.replace("gitlab.com", "gitlab.com:8443"),
+        ):
+            data["oauth"] = {**declared, field: bad}
             with pytest.raises(CatalogError, match=field):
                 parse_connector(dump(data), "connector.yaml")

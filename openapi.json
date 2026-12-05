@@ -3536,7 +3536,7 @@
     },
     "/api/admin/integrations/{connector}/credentials": {
       "delete": {
-        "description": "Connecteur OAuth : d\u00e9connexion (suppression locale puis r\u00e9vocation chez le\nfournisseur au mieux) ; l'application OAuth saisie est conserv\u00e9e.",
+        "description": "Connecteur OAuth : d\u00e9connexion (suppression locale puis r\u00e9vocation chez le\nfournisseur au mieux) ; le client enregistr\u00e9 est conserv\u00e9.",
         "operationId": "revoke_credentials_api_admin_integrations__connector__credentials_delete",
         "parameters": [
           {
@@ -3866,6 +3866,7 @@
     },
     "/api/admin/integrations/{connector}/oauth/start": {
       "post": {
+        "description": "URL d'autorisation, li\u00e9e \u00e0 cette session. La premi\u00e8re fois, enregistre le client chez le\nfournisseur. Un \u00e9chec est expliqu\u00e9 par `oauth.error` dans la liste des int\u00e9grations.",
         "operationId": "start_oauth_api_admin_integrations__connector__oauth_start_post",
         "parameters": [
           {
@@ -3927,7 +3928,7 @@
                 }
               }
             },
-            "description": "`last_admin`, `last_team_admin`, `invalid_invitation` ou `conflict`"
+            "description": "Le fournisseur ne permet pas la connexion"
           },
           "422": {
             "content": {

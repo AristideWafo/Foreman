@@ -340,7 +340,15 @@ ci-dessous), les outils GitLab échouent (`PermissionMissing`).
 2. Ne publier aucune version contenant `0009` sans les routes OAuth et l'écran (#336), ni avant un essai réel
    (connexion, rafraîchissement, révocation).
 3. `FOREMAN_PUBLIC_URL=https://<domaine>` dans `.env` : l'URI de redirection en est déduite.
-4. Enregistrer l'application OAuth (`docs/integrations/gitlab.md`), puis connecter GitLab juste après le déploiement.
+4. Connecter GitLab depuis Administration > Intégrations juste après le déploiement.
+
+### Connexion en un clic (migration `0010`)
+
+1. **Ne pas déployer en production avant le passage des lectures au serveur MCP** (lot 3 de
+   `docs/plans/gitlab-mcp-un-clic.md`) : le jeton `mcp` est refusé par l'API REST, aucun outil GitLab ne marcherait.
+2. **`pg_dump` avant** : `0010` supprime l'application OAuth saisie à la main et son jeton de scope `api`.
+3. Sur gitlab.com, supprimer ensuite l'ancienne application « Foreman » (ou révoquer son autorisation) : la migration
+   ne révoque rien chez GitLab.
 
 **Plans en attente** : la PR #302 change `budgets.per_turn` de `catalog/policy/matrix.yaml`, donc `policy_sha256` ;
 les plans en attente d'approbation sont invalidés au déploiement. Prévenir les admins.
@@ -348,7 +356,7 @@ les plans en attente d'approbation sont invalidés au déploiement. Prévenir le
 Vérifications :
 
 1. `https://<domaine>/healthz` répond `persistence: postgres`.
-2. Admin > Intégrations : GitLab est connecté, puis cliquer **Tester** : scope `api`, aucun droit en trop.
+2. Admin > Intégrations : GitLab est connecté, puis cliquer **Tester** : scope `mcp`, aucun droit en trop.
    **Attention** : un état mémorisé avec les anciens scopes `simulated.*` est obsolète ; cliquer Tester pour le
    rafraîchir.
 3. Le modèle Anthropic est choisi dans la même page.

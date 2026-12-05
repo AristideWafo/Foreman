@@ -36,9 +36,10 @@ Ouvrir http://localhost:8000.
 
 ### GitLab (OAuth)
 
-Enregistrer sur gitlab.com une application propre au poste (scope `api` seul) avec la Redirect URI
-`http://localhost:8000/api/admin/integrations/gitlab/oauth/callback` (acceptation de `http://localhost` par
-gitlab.com : non vérifiée). Détail : [integrations/gitlab.md](integrations/gitlab.md).
+Rien à créer sur gitlab.com : « Connecter » enregistre l'application (URI de retour
+`http://localhost:8000/api/admin/integrations/gitlab/oauth/callback`, acceptée lors de l'essai du 2026-12-05).
+Autoriser d'abord l'accès au serveur MCP sur le groupe principal. Détail :
+[integrations/gitlab.md](integrations/gitlab.md).
 
 - `FOREMAN_PUBLIC_URL=http://localhost:8000` et `FOREMAN_COOKIE_SECURE=0`, comme ci-dessus.
 - Ouvrir Foreman sur `http://localhost:8000`, pas `127.0.0.1` ni le port de Vite : le cookie de session et la page de

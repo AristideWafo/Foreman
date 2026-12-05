@@ -88,6 +88,9 @@ _RETURN_PAGE = "/admin?tab=integrations&oauth="
 _TOO_MANY: dict[int | str, dict[str, Any]] = {
     429: {"model": ErrorResponse, "description": "Trop de demandes (`too_many_requests`)"}
 }
+_START_REFUSALS: dict[int | str, dict[str, Any]] = _TOO_MANY | {
+    409: {"model": ErrorResponse, "description": "Le fournisseur ne permet pas la connexion"}
+}
 
 
 def _secret_id(connector: str, token: str) -> str:
@@ -187,7 +190,9 @@ def add_integration_routes(
                 for m in declared_models()
             ]
             llm = LlmView(models=models, model=chosen)
-        oauth = OAuthView() if connector in app.oauth else None
+        # `connected_as` : le compte ne se lit que par MCP (`get_user`), pas encore livré.
+        client = app.oauth.get(connector)
+        oauth = None if client is None else OAuthView(error=client.setup_error)
         return IntegrationView(
             connector=connector,
             kind="llm" if connector == LLM else "connector",
@@ -255,7 +260,7 @@ def add_integration_routes(
         scope: Scope,
     ) -> Response:
         """Connecteur OAuth : déconnexion (suppression locale puis révocation chez le
-        fournisseur au mieux) ; l'application OAuth saisie est conservée."""
+        fournisseur au mieux) ; le client enregistré est conservé."""
         org_only(scope)
         known(connector)
         names = list(declared(connector))
@@ -280,14 +285,45 @@ def add_integration_routes(
     @router.post(
         "/integrations/{connector}/oauth/start",
         response_model=OAuthStartResponse,
-        responses=_TOO_MANY,
+        responses=_START_REFUSALS,
         tags=["integrations"],
     )
-    async def start_oauth(connector: str, actor: Caller, scope: Scope) -> OAuthStartResponse:
+    async def start_oauth(
+        connector: str,
+        request: Request,
+        actor: Caller,
+        scope: Scope,
+    ) -> OAuthStartResponse:
+        """URL d'autorisation, liée à cette session. La première fois, enregistre le client chez le
+        fournisseur. Un échec est expliqué par `oauth.error` dans la liste des intégrations."""
         org_only(scope)
-        oauth_of(connector)
+        client = oauth_of(connector)
         throttle("set", actor)
-        raise ApiError(501, "not_implemented")
+        record = partial(
+            store().save_change,
+            connector,
+            declared(connector),
+            "oauth.client.register",
+            {},
+            actor.user_id,
+        )
+        try:
+            url = await client.authorize_url(
+                session_hash=token_hash(request.state.session_token),
+                user_id=actor.user_id,
+                record=record,
+            )
+        except OAuthError as exc:
+            log.warning("oauth_start_failed code=%s", exc.code)
+            if exc.code == "registration_throttled":
+                raise ApiError(429, "too_many_requests") from None
+            if exc.code in ("registration_disabled", "metadata_refused"):
+                raise ApiError(409, "conflict") from None
+            raise ApiError(500, "internal_error") from None
+        except StoreError:
+            log.warning("oauth_start_failed code=storage")
+            raise ApiError(500, "internal_error") from None
+        return OAuthStartResponse(authorize_url=url)
 
     @router.get(
         "/integrations/{connector}/oauth/callback",

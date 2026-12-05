@@ -1,4 +1,5 @@
-"""Socle OAuth (faux serveur) : rafraîchissement unique, autorisation perdue, état et PKCE."""
+"""OAuth en un clic (faux serveur) : métadonnées hostiles, enregistrement et rafraîchissement
+uniques, autorisation perdue, état et PKCE."""
 
 import asyncio
 import json
@@ -8,7 +9,7 @@ from collections.abc import AsyncIterator
 from uuid import uuid4
 
 import pytest
-from pydantic import SecretStr
+from pydantic import JsonValue, SecretStr
 
 from foreman.core.connector_state import CONNECTOR_OAUTH_KIND
 from foreman.core.oauth import OAuthError
@@ -20,21 +21,85 @@ from foreman.infra.db.secrets import PostgresSecretStore
 from foreman.infra.secrets import InMemorySecretStore, Keyring
 from foreman.integrations.gitlab.client import GitLabClient
 from gitlab_oauth_fake import (
-    CLIENT_SECRET,
+    REGISTRATION_ID,
+    RESOURCE_PATH,
+    SERVER_PATH,
     TOKEN_ID,
-    FakeGitLabOAuthServer,
+    FakeGitLabAuthServer,
+    oauth_client,
     oauth_world,
 )
 
 TOKEN_INFO = "https://gitlab.com/oauth/token/info"  # noqa: S105
+EVIL = "https://evil.example"
+
+
+@pytest.mark.parametrize(
+    ("path", "field", "value"),
+    [
+        (RESOURCE_PATH, "resource", f"{EVIL}/api/v4/mcp"),
+        (RESOURCE_PATH, "authorization_servers", [EVIL]),
+        (SERVER_PATH, "issuer", EVIL),
+        (SERVER_PATH, "token_endpoint", f"{EVIL}/oauth/token"),
+        (SERVER_PATH, "registration_endpoint", "http://gitlab.com/oauth/register"),
+        (SERVER_PATH, "authorization_endpoint", "https://gitlab.com@evil.example/oauth"),
+        (SERVER_PATH, "code_challenge_methods_supported", ["plain"]),
+    ],
+)
+async def test_hostile_metadata_is_refused_before_any_registration(
+    path: str, field: str, value: JsonValue
+) -> None:
+    server = FakeGitLabAuthServer()
+    server.documents[path][field] = value
+    oauth, store, _, _ = oauth_client(server)
+
+    with pytest.raises(OAuthError) as refused:
+        await oauth.authorize_url(session_hash="s1", user_id=uuid4())
+
+    assert refused.value.code == "metadata_refused" == oauth.setup_error
+    assert server.registrations == [] and server.hosts == {"gitlab.com"}
+    assert not await store.exists(REGISTRATION_ID)
+
+
+async def test_concurrent_starts_register_once_and_a_dead_client_is_limited_per_hour() -> None:
+    server = FakeGitLabAuthServer()
+    oauth, store, connectors, clock = oauth_client(server)
+    admin = uuid4()
+
+    async def start() -> str:
+        return await oauth.authorize_url(session_hash="s1", user_id=admin)
+
+    await asyncio.gather(*(start() for _ in range(10)))
+    assert len(server.registrations) == 1
+    assert server.registrations[0]["token_endpoint_auth_method"] == "none"  # noqa: S105
+
+    for _ in range(3):  # client supprimé chez GitLab : l'échange le découvre, on réenregistre
+        code, state = server.authorize(await start())
+        server.clients.clear()
+        with pytest.raises(OAuthError):
+            await oauth.connect(state=state, code=code, session_hash="s1", user_id=admin)
+        assert not await store.exists(REGISTRATION_ID)
+    with pytest.raises(OAuthError) as limited:  # quatrième enregistrement dans l'heure
+        await start()
+    assert limited.value.code == "registration_throttled" and len(server.registrations) == 3
+
+    clock.now += 3601
+    code, state = server.authorize(await start())
+    assert len(server.registrations) == 4 and oauth.setup_error is None
+    await oauth.connect(state=state, code=code, session_hash="s1", user_id=admin)
+    server.clients.clear()  # supprimé pendant qu'on est connecté : vu au rafraîchissement
+    clock.now += 7200
+    with pytest.raises(OAuthError) as dead:
+        await oauth.bearer()
+    assert dead.value.code == "reauth_required" and connectors.reauth == ["gitlab"]
+    assert not await store.exists(REGISTRATION_ID)
 
 
 async def test_ten_concurrent_reads_with_an_expired_token_refresh_once() -> None:
-    server = FakeGitLabOAuthServer()
+    server = FakeGitLabAuthServer()
     tokens, store, connectors, _ = await oauth_world(server, connected_for_s=-1)
-    client = GitLabClient(tokens, token_info_url=TOKEN_INFO, transport=server)
 
-    await asyncio.gather(*(client.get("/groups") for _ in range(10)))
+    await asyncio.gather(*(tokens.bearer() for _ in range(10)))
 
     assert [p["grant_type"] for p in server.token_posts] == ["refresh_token"]
     saved = await store.get(TOKEN_ID, CONNECTOR_OAUTH_KIND)
@@ -47,7 +112,7 @@ async def test_a_dead_grant_asks_for_reconnection_once_and_leaks_nothing(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    server = FakeGitLabOAuthServer()
+    server = FakeGitLabAuthServer()
     tokens, store, connectors, _ = await oauth_world(server, connected_for_s=60)
     server.refresh.clear()  # autorisation retirée chez GitLab
     client = GitLabClient(tokens, token_info_url=TOKEN_INFO, transport=server)
@@ -60,14 +125,14 @@ async def test_a_dead_grant_asks_for_reconnection_once_and_leaks_nothing(
     assert connectors.reauth == ["gitlab"] and len(server.token_posts) == 1
     assert not await store.exists(TOKEN_ID)
     exposed = caplog.text + " ".join(str(f) for f in failures)
-    assert not any(secret in exposed for secret in (*server.issued, CLIENT_SECRET))
+    assert not any(secret in exposed for secret in server.issued)
 
 
 async def test_state_is_single_use_bound_to_the_session_and_expires(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    server = FakeGitLabOAuthServer()
+    server = FakeGitLabAuthServer()
     oauth, store, _, clock = await oauth_world(server)
     admin = uuid4()
 
@@ -97,7 +162,7 @@ async def test_state_is_single_use_bound_to_the_session_and_expires(
     issued = set(server.access | server.refresh)
     await oauth.disconnect()
     assert set(server.revoked) == issued and not await store.exists(TOKEN_ID)
-    assert not any(secret in caplog.text for secret in (*server.issued, CLIENT_SECRET))
+    assert not any(secret in caplog.text for secret in server.issued)
 
 
 class SlowTokenWrites(InMemorySecretStore):
@@ -141,7 +206,7 @@ async def slow_store(request: pytest.FixtureRequest) -> AsyncIterator[Slow]:
 async def test_a_rotated_token_is_written_before_the_lock_deadline_can_cut(
     slow_store: Slow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    server = FakeGitLabOAuthServer()
+    server = FakeGitLabAuthServer()
     tokens, _, _, _ = await oauth_world(server, connected_for_s=-1, store=slow_store)
     monkeypatch.setattr(oauth_module, "TIMEOUT_S", 0.5)
 

@@ -101,7 +101,7 @@ def seed_execution(conn: sa.Connection, plan_id: UUID, project_id: UUID, state: 
 def test_empty_database_gets_the_full_schema(blank_database_url: str) -> None:
     upgrade_head(blank_database_url)
     assert table_names(blank_database_url) == EXPECTED_TABLES
-    assert version(blank_database_url) == "0009"
+    assert version(blank_database_url) == "0010"
 
 
 def test_running_twice_changes_nothing(blank_database_url: str) -> None:
@@ -109,7 +109,7 @@ def test_running_twice_changes_nothing(blank_database_url: str) -> None:
     with connect(blank_database_url) as conn:
         conn.execute(sa.insert(t.teams).values(name="dev"))
     upgrade_head(blank_database_url)
-    assert version(blank_database_url) == "0009"
+    assert version(blank_database_url) == "0010"
     with connect(blank_database_url) as conn:
         assert conn.execute(sa.select(sa.func.count()).select_from(t.teams)).scalar() == 1
 
@@ -130,7 +130,7 @@ def test_two_concurrent_upgrades_both_succeed(blank_database_url: str) -> None:
         # Sans attendre : une migration bloquée est libérée par la suppression de la base.
         pool.shutdown(wait=False, cancel_futures=True)
     assert table_names(blank_database_url) == EXPECTED_TABLES
-    assert version(blank_database_url) == "0009"
+    assert version(blank_database_url) == "0010"
 
 
 def test_downgrade_to_base_removes_everything_then_upgrade_works_again(
@@ -405,3 +405,29 @@ def test_0009_drops_gitlab_tokens_asks_to_reconnect_and_downgrades_to_revoked(
         connect(blank_database_url) as conn,
     ):
         conn.execute(sa.update(t.connectors).values(status="reauth_required"))
+
+
+def test_0010_drops_the_manual_application_and_its_token(blank_database_url: str) -> None:
+    upgrade_head(blank_database_url)
+    downgrade(blank_database_url, "0009")  # base d'essai : application saisie et jeton `api`
+    sealed = {"kind": "k", "key_id": "k", "nonce": b"n", "ciphertext": b"c"}
+    secret_ids = ["connector.gitlab.oauth_client", "connector.gitlab.main", "connector.dns.read"]
+    with connect(blank_database_url) as conn:
+        for secret_id in secret_ids:
+            conn.execute(sa.insert(t.secrets).values(id=secret_id, created_by="a", **sealed))
+        conn.execute(
+            sa.insert(t.connectors).values(
+                provider="gitlab",
+                name="gitlab",
+                status="ok",
+                declared_scopes={},
+                verified_scopes={"rights": []},
+                read_secret_ref="connector.gitlab.main",  # noqa: S106 - un identifiant
+            )
+        )
+    upgrade_head(blank_database_url)
+    columns = t.connectors.c
+    with connect(blank_database_url) as conn:
+        assert list(conn.execute(sa.select(t.secrets.c.id)).scalars()) == ["connector.dns.read"]
+        row = conn.execute(sa.select(columns.status, columns.read_secret_ref)).one()
+        assert tuple(row) == ("reauth_required", None)

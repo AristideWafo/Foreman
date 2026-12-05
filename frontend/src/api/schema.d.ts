@@ -58,7 +58,7 @@ export interface paths {
         /**
          * Revoke Credentials
          * @description Connecteur OAuth : déconnexion (suppression locale puis révocation chez le
-         *     fournisseur au mieux) ; l'application OAuth saisie est conservée.
+         *     fournisseur au mieux) ; le client enregistré est conservé.
          */
         delete: operations["revoke_credentials_api_admin_integrations__connector__credentials_delete"];
         options?: never;
@@ -95,7 +95,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start Oauth */
+        /**
+         * Start Oauth
+         * @description URL d'autorisation, liée à cette session. La première fois, enregistre le client chez le
+         *     fournisseur. Un échec est expliqué par `oauth.error` dans la liste des intégrations.
+         */
         post: operations["start_oauth_api_admin_integrations__connector__oauth_start_post"];
         delete?: never;
         options?: never;
@@ -2456,7 +2460,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description `last_admin`, `last_team_admin`, `invalid_invitation` ou `conflict` */
+            /** @description Le fournisseur ne permet pas la connexion */
             409: {
                 headers: {
                     [name: string]: unknown;

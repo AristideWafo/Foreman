@@ -11,6 +11,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Final, Literal, get_args
+from urllib.parse import urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -460,13 +461,22 @@ HttpsUrl = Annotated[str, Field(pattern=r"^https://[^\s/?#@]+(/[^\s#]*)?$", max_
 
 
 class OAuthDeclaration(_Strict):
-    """Bloc `oauth:` d'un connecteur : points d'accès du fournisseur et scopes demandés."""
+    """Bloc `oauth:` d'un connecteur : ressource à découvrir (RFC 9728), scopes demandés et hôtes
+    permis. Les points d'accès viennent de la découverte, jamais d'une saisie."""
 
-    authorize_url: HttpsUrl
-    token_url: HttpsUrl
-    revoke_url: HttpsUrl | None = None
+    resource: HttpsUrl
     token_info_url: HttpsUrl | None = None
     scopes: list[str] = Field(min_length=1, max_length=20)
+    allowed_hosts: list[Annotated[str, Field(pattern=r"^[a-z0-9.\-]{1,253}$")]] = Field(
+        min_length=1, max_length=10
+    )
+
+    @model_validator(mode="after")
+    def _hosts_allowed(self) -> "OAuthDeclaration":
+        for url in (self.resource, self.token_info_url):
+            if url is not None and urlsplit(url).netloc not in self.allowed_hosts:
+                raise ValueError("resource et token_info_url : hôte absent de allowed_hosts")
+        return self
 
 
 class ConnectorDefinition(_Strict):

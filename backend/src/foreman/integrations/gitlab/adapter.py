@@ -398,7 +398,7 @@ class RealGitLab:
                     if isinstance(scopes, list)
                     else frozenset()
                 )
-                return ProbeOutcome(ok=True, scopes=found, observed={"usable": int("api" in found)})
+                return ProbeOutcome(ok=True, scopes=found, observed={"usable": int("mcp" in found)})
             url = urlsplit(call.removeprefix("GET "))
             await self._client.get(url.path, dict(parse_qsl(url.query)))
         except PermissionMissing:

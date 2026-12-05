@@ -116,4 +116,5 @@ class GitLabClient:
         except OAuthError as exc:
             if exc.code in ("not_connected", "reauth_required", "client_missing"):
                 raise PermissionMissing("gitlab", TOKEN_NAME) from None
-            raise gitlab_error("storage" if exc.code == "storage" else "unavailable") from None
+            unreadable = exc.code in ("storage", "unreadable")
+            raise gitlab_error("storage" if unreadable else "unavailable") from None

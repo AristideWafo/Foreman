@@ -141,7 +141,7 @@ class SimulatedGitLab:
 
     async def probe(self, token: str, name: str, call: str) -> ProbeOutcome:
         """Faux : tous les droits déclarés sont présents (et seulement eux), aucun état touché."""
-        scopes = frozenset({"api"}) if token == "main" else frozenset()  # noqa: S105
+        scopes = frozenset({"mcp"}) if token == "main" else frozenset()  # noqa: S105
         return ProbeOutcome(ok=True, scopes=scopes, observed={"usable": 1})
 
     async def execute(

@@ -10,6 +10,10 @@ Séries de PR : #300 à #305 (ticket #299).
 - **Écrire** : `gitlab.create_group` et `gitlab.create_project` ne sont jamais exposés au modèle comme outils.
   Il les propose comme étapes de `propose_plan` ; un admin approuve, puis le moteur exécute.
 
+> **État transitoire** (lots 1, 2 et 4 de `docs/plans/gitlab-mcp-un-clic.md`) : la connexion utilise un jeton de
+> scope `mcp`, que l'API REST de gitlab.com refuse (403). Les lectures et créations ci-dessous, encore en REST, sont
+> donc **indisponibles avec le vrai GitLab** jusqu'au passage au serveur MCP (lot 3) ; le faux reste utilisable.
+
 ## Les 8 outils de lecture
 
 | Outil | Rôle |
@@ -36,31 +40,33 @@ Bornes (imposées par l'adaptateur, pas par le modèle) :
   la plateforme (décision assumée).
 - Les champs renvoyés sont une liste d'autorisation (par exemple `runners_token` n'en fait pas partie).
 
-## Connexion OAuth
+## Connexion en un clic
 
-Foreman se connecte à gitlab.com par OAuth 2.0 (code d'autorisation + PKCE S256). Un seul jeton par plateforme, de
-scope **`api`** ; aucun jeton n'est saisi à la main (`PUT /credentials` répond 404 pour GitLab).
+Administration > Intégrations > « Connecter » (réservé à l'`org_admin`, mode `session`). Aucun identifiant ni secret à
+saisir ; aucun jeton à la main (`PUT /credentials` répond 404 pour GitLab).
 
-**Risque accepté** : `api` donne la lecture et l'écriture complètes, donc le jeton des lectures peut écrire. Le modèle
-ne voit que les outils `read`, le chat refuse toute autre classe et le rôle Owner est vérifié à chaque création.
+Avant, sur gitlab.com : autoriser l'accès au serveur MCP sur le groupe principal. Se connecter avec le compte que
+Foreman doit utiliser (de préférence un compte de service) : ses droits GitLab bornent ceux de Foreman.
 
-L'écran (boutons « Connecter » / « Déconnecter », URI à copier) arrive avec la PR-E (#336) ; les routes sont
-réservées à l'`org_admin` en mode `session`.
+Au clic (`POST .../oauth/start`) :
 
-### Enregistrer l'application (une fois)
+1. **Découverte** (RFC 9728 puis 8414) depuis `oauth.resource` du `connector.yaml` : https, hôtes de `allowed_hosts`
+   seulement, aucune redirection, corps bornés à 64 Kio, ressource et émetteur vérifiés, PKCE S256 exigé. Une
+   métadonnée non conforme est refusée avant tout enregistrement (journal `oauth_metadata_refused`).
+2. **Enregistrement automatique** d'un client public (`token_endpoint_auth_method: none`, scope `mcp`), une seule fois,
+   sous verrou, stocké chiffré. Réenregistrement seulement si l'URI de retour ou l'émetteur change, ou après
+   `invalid_client`. **3 essais par heure au plus** (GitLab en permet 10 par heure et par IP).
+3. Redirection vers GitLab (code d'autorisation + PKCE S256).
 
-1. Sur gitlab.com, ouvrir les applications OAuth du groupe racine (Settings > Applications, de préférence) ou du compte.
-2. Nom : `Foreman`. **Redirect URI**, exactement celle affichée par Foreman (`oauth.redirect_uri`) :
+L'URI de retour est `<FOREMAN_PUBLIC_URL>/api/admin/integrations/gitlab/oauth/callback`.
 
-       <FOREMAN_PUBLIC_URL>/api/admin/integrations/gitlab/oauth/callback
+Si le démarrage échoue, `oauth.error` de la liste des intégrations dit pourquoi : `registration_disabled`
+(désactivé par un administrateur GitLab : aucun repli par saisie), `registration_throttled`, `metadata_refused`,
+`unavailable`. Cette raison vit en mémoire du processus.
 
-   En local : `http://localhost:8000/api/admin/integrations/gitlab/oauth/callback`. Une application par environnement
-   (plusieurs URI par application : non vérifié).
-3. Cocher « Confidential » et le **seul** scope `api`.
-4. Enregistrer l'Application ID et le Secret dans Administration > Intégrations (`PUT .../oauth/client`). Ils sont
-   chiffrés en base et jamais renvoyés (`client_configured` seulement).
-5. Se connecter à gitlab.com avec le compte **Owner** des groupes à gérer (de préférence un compte de service), puis
-   « Connecter » (`POST .../oauth/start`).
+**Limite connue** : si l'application enregistrée est supprimée chez GitLab pendant que Foreman est déconnecté, GitLab
+affiche l'erreur sur sa page et Foreman n'en sait rien. Supprimer alors le secret
+`connector.gitlab.oauth_registration` de la table `secrets`.
 
 ### Retour, déconnexion et audit
 
@@ -68,20 +74,18 @@ réservées à l'`org_admin` en mode `session`.
   `state` ni `error`. Le `state` est à usage unique, valable 10 minutes et lié à la session et au compte qui a
   démarré ; le rôle `org_admin` est revérifié. Le cookie de session (`SameSite=lax`) accompagne cette navigation.
   Limite : 10 demandes par minute et par administrateur.
-- Une sonde suit toute connexion réussie (`GET /oauth/token/info` et liste des groupes). Si elle échoue, le statut
-  reste `incomplete` : utiliser « Tester ».
+- Une sonde suit toute connexion réussie (`GET /oauth/token/info` et liste des groupes). Tant que les lectures sont en
+  REST, la liste des groupes est refusée : statut `incomplete`.
+- Jeton d'accès de 7200 s, rafraîchi avec rotation. Refusé au rafraîchissement : statut `reauth_required`.
 - « Déconnecter » (`DELETE .../credentials`) supprime les jetons locaux puis les révoque chez GitLab au mieux
   (échec : `oauth_revoke_failed` dans les journaux ; vérifier alors sur gitlab.com, Authorized applications).
-  L'application enregistrée est conservée.
-- Enregistrer une application d'un autre Application ID alors que GitLab est connecté supprime le jeton :
-  statut « Reconnexion requise ». Renouveler seulement le Secret le conserve.
-- Jeton refusé au rafraîchissement : statut `reauth_required`, il faut reconnecter.
-- Audit : `integration.oauth.client.set`, `.connect`, `.disconnect`, `.reauth_required` (système), `.refused`
+  Le client enregistré est conservé.
+- Audit : `integration.oauth.client.register`, `.connect`, `.disconnect`, `.reauth_required` (système), `.refused`
   (raison codée), sans aucune valeur.
 
 **Journaux d'accès** : le `code` et le `state` figurent dans l'URL de retour, donc dans les journaux d'accès
 (uvicorn, Traefik). Accepté : usage unique, courte durée, et le `code` est inutilisable sans le `code_verifier`
-(PKCE) ni le secret client. Restreindre tout de même l'accès à ces journaux.
+(PKCE). Restreindre tout de même l'accès à ces journaux.
 
 ## Faux ou vrai GitLab
 
@@ -91,7 +95,7 @@ réservées à l'`org_admin` en mode `session`.
 | Autre cas | vrai (jeton relu et rafraîchi à chaque appel) |
 
 Il n'y a **jamais de repli** : sans connexion, les outils GitLab échouent en `PermissionMissing` ; une erreur du vrai
-GitLab est remontée, elle ne bascule pas sur le faux. En développement local sans application OAuth, définir `CI=1`.
+GitLab est remontée, elle ne bascule pas sur le faux. En développement local sans compte GitLab, définir `CI=1`.
 
 ## Flux d'écriture
 
@@ -134,7 +138,7 @@ concernées (voir #54).
 
 ## Sécurité
 
-- Jetons, secret client et `code` ne sont jamais exposés : ni réponse d'API, ni journal applicatif (journaux d'accès :
+- Jetons et `code` ne sont jamais exposés : ni réponse d'API, ni journal applicatif (journaux d'accès :
   voir plus haut), ni prompt, ni erreur (codes fermés). Pas de redirection suivie, hôte fixe `gitlab.com`.
 - Les résultats de lecture sont des **données non fiables** : ils arrivent au modèle en blocs `tool_result`
   `{"tool", "untrusted_data"}`, masqués et aliasés, jamais en message `user`. Voir l'ADR 0002.

@@ -21,7 +21,7 @@ from foreman.integrations.anthropic.provider import to_wire
 from foreman.integrations.gitlab.adapter import RealGitLab
 from foreman.integrations.gitlab.client import GitLabClient
 from foreman.integrations.gitlab.simulated import SimulatedGitLab
-from gitlab_oauth_fake import FakeGitLabOAuthServer, oauth_world
+from gitlab_oauth_fake import FakeGitLabAuthServer, oauth_world
 from test_gateway import make_world
 
 TOKEN = "access-" + "A" * 24
@@ -86,8 +86,8 @@ async def test_without_a_connection_nothing_falls_back_to_the_fake(
 ) -> None:
     monkeypatch.delenv("CI", raising=False)
     catalog = load_catalog(catalog_dir_from_env(), environment="staging")
-    server = FakeGitLabOAuthServer()
-    tokens, _, _, _ = await oauth_world(server)  # application saisie, jamais autorisée
+    server = FakeGitLabAuthServer()
+    tokens, _, _, _ = await oauth_world(server)  # client enregistré, jamais autorisé
     none = RealGitLab(GitLabClient(tokens, token_info_url=TOKEN_INFO, transport=server))
     group = {"parent_group_id": 1000, "name": "Safe Eat", "path": "safe-eat"}
     for tool, params in (("gitlab.list_groups", {}), ("gitlab.create_group", group)):
@@ -110,7 +110,7 @@ async def test_the_chat_never_lists_nor_runs_a_write_tool() -> None:
     listed = {t["name"] for t in read_tool_definitions(catalog)}
     assert listed and not listed & {to_wire(name) for name in writes}
 
-    server = FakeGitLabOAuthServer()
+    server = FakeGitLabAuthServer()
     tokens, _, _, _ = await oauth_world(server, connected_for_s=7200)
     seen = GitLabTransport({})
     server.api = seen

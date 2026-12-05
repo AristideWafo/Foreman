@@ -1,44 +1,34 @@
 connector: gitlab
 version: 1
-# OAuth 2.0 (code d'autorisation + PKCE S256), un seul jeton `main` de scope `api`
-# (docs/plans/quatre-chantiers.md). Sources consultées le 2026-11-05 (rien n'est écrit de mémoire) :
-#  - https://docs.gitlab.com/api/oauth2/ (PKCE, rotation du jeton de rafraîchissement, token/info, revoke)
-#  - https://docs.gitlab.com/integration/oauth_provider/ (application d'utilisateur ou de groupe)
-#  - https://docs.gitlab.com/security/tokens/access_token_scopes/ (`api` : lecture et écriture complètes)
-# Risque accepté : le jeton des lectures peut écrire. Le modèle ne voit que les outils `read` et le chat
-# refuse toute autre classe. NON confirmé dans la doc : la case « Confidential » avec PKCE, le rôle minimal
-# pour créer un dépôt (l'adaptateur exige Owner, access_level >= 50, sur le groupe parent À CHAQUE création,
-# via GET /user puis GET /groups/:id/members/all/:user_id).
+# OAuth 2.0 en un clic (docs/plans/gitlab-mcp-un-clic.md) : points d'accès découverts, client public
+# enregistré automatiquement, PKCE S256, un seul jeton `main` de scope `mcp`. Sources : essai réel du
+# 2026-12-05 (docs/spikes/gitlab-mcp.md) et page « GitLab MCP server » ci-dessous.
+# Ce jeton est refusé par l'API REST (403) : les outils REST de ce dossier attendent le passage à MCP.
+# `token_info_url` (sonde de validité) : non essayée avec un jeton `mcp`.
 auth: oauth
 oauth:
-  authorize_url: https://gitlab.com/oauth/authorize
-  token_url: https://gitlab.com/oauth/token
-  revoke_url: https://gitlab.com/oauth/revoke
+  resource: https://gitlab.com/api/v4/mcp
   token_info_url: https://gitlab.com/oauth/token/info
-  scopes: [api]
+  scopes: [mcp]
+  allowed_hosts: [gitlab.com]
 help:
-  url: https://gitlab.com/-/user_settings/applications
   sources:
-    - https://docs.gitlab.com/integration/oauth_provider/
-    - https://docs.gitlab.com/api/oauth2/
-    - https://docs.gitlab.com/security/tokens/access_token_scopes/
+    - https://docs.gitlab.com/user/model_context_protocol/mcp_server/
   note: >-
-    Foreman utilise gitlab.com. Autorisez avec un compte Owner des groupes où Foreman doit créer (de préférence
-    un compte de service) : le rôle est vérifié à chaque création.
+    Foreman utilise gitlab.com ; un compte de service est conseillé. Lectures et créations GitLab sont
+    indisponibles tant que le passage au serveur MCP n'est pas livré : l'API REST refuse ce jeton.
   steps:
-    - "Sur gitlab.com, ouvrez les applications OAuth du groupe racine (de préférence) ou de votre compte."
-    - "Créez une application avec l'URI de redirection affichée ici, à l'identique."
-    - "Cochez « Confidential » et le seul scope api."
-    - "Copiez ici l'identifiant et le secret de l'application, puis enregistrez."
-    - "Connectez-vous à gitlab.com avec le compte Owner, puis cliquez sur « Connecter »."
+    - "Sur gitlab.com, autorisez l'accès au serveur MCP sur le groupe principal (propriétaire du groupe)."
+    - "Connectez-vous à gitlab.com avec le compte que Foreman doit utiliser."
+    - "Cliquez sur « Connecter » et acceptez l'autorisation : aucun identifiant ni secret à saisir."
 tokens:
   main:
-    label: "GitLab : lire et créer groupes et projets"
-    scopes: [api]
-    boundary: "créations : groupes dont le compte est Owner"
+    label: "GitLab : serveur MCP"
+    scopes: [mcp]
+    boundary: "droits GitLab du compte connecté"
     permissions:
-      - name: api
-        explanation: "Accès complet en lecture et écriture à l'API (GitLab : « Grants complete read and write access to the API »)."
+      - name: mcp
+        explanation: "Accès au serveur MCP de GitLab avec les droits du compte qui autorise."
 tools_enabled_when:
   gitlab.create_group: [main]
   gitlab.create_project: [main]

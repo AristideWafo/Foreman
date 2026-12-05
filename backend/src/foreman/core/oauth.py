@@ -1,7 +1,8 @@
-"""Ports OAuth 2.0 (code d'autorisation + PKCE) : `infra/oauth.py` les implémente.
+"""Ports OAuth 2.0 (découverte, enregistrement automatique, code d'autorisation + PKCE) :
+`infra/oauth.py` les implémente.
 
 Les erreurs ne portent qu'un code d'une liste fermée : ni jeton, ni code d'autorisation, ni
-`code_verifier`, ni secret client, ni corps de réponse du fournisseur.
+`code_verifier`, ni corps de réponse du fournisseur.
 """
 
 from collections.abc import Awaitable, Callable
@@ -11,7 +12,10 @@ from uuid import UUID
 from pydantic import SecretStr
 
 OAuthErrorCode = Literal[
-    "client_missing",  # application OAuth (identifiant et secret) non saisie
+    "client_missing",  # aucun client enregistré chez le fournisseur
+    "registration_disabled",
+    "registration_throttled",
+    "metadata_refused",
     "not_connected",  # aucun jeton enregistré
     "reauth_required",  # le fournisseur refuse l'autorisation : un administrateur doit reconnecter
     "state_unknown",  # état inconnu ou déjà utilisé
@@ -21,6 +25,7 @@ OAuthErrorCode = Literal[
     "exchange_failed",
     "unavailable",  # fournisseur injoignable, réponse inutilisable, verrou non obtenu à temps
     "storage",
+    "unreadable",  # client enregistré illisible ou hors liste blanche : à réenregistrer
 ]
 
 # Raison affichable d'une connexion qui n'a pas pu démarrer (liste fermée, sans détail fournisseur).
@@ -56,24 +61,17 @@ class OAuthConnector(Protocol):
     contrôle le rôle (org_admin) et écrit l'audit. Toutes les méthodes lèvent `OAuthError`.
     """
 
-    redirect_uri: str  # à déclarer à l'identique chez le fournisseur
+    redirect_uri: str  # donnée au fournisseur à l'enregistrement du client
+    setup_error: OAuthSetupError | None  # dernier échec de démarrage (mémoire du processus)
 
-    async def set_client(
-        self,
-        client_id: str,
-        client_secret: SecretStr,
-        *,
-        created_by: str,
-        record: Record | None = None,
-    ) -> None:
-        """Enregistre l'application. Si `record` échoue, l'ancienne est restaurée. Un autre
-        `client_id` alors qu'un jeton existe : le jeton est supprimé, statut `reauth_required`."""
-        ...
+    async def authorize_url(
+        self, *, session_hash: str, user_id: UUID, record: Record | None = None
+    ) -> str:
+        """URL d'autorisation du fournisseur ; garde un état à usage unique, valable 10 minutes.
 
-    async def client_configured(self) -> bool: ...
-
-    async def authorize_url(self, *, session_hash: str, user_id: UUID) -> str:
-        """URL d'autorisation du fournisseur ; garde un état à usage unique, valable 10 minutes."""
+        Découvre le fournisseur et enregistre un client la première fois (ou si l'URI de retour ou
+        l'émetteur change). `record` n'est appelé que lors d'un enregistrement ; s'il échoue,
+        l'enregistrement est abandonné."""
         ...
 
     async def connect(

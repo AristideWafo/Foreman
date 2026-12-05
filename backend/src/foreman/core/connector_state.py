@@ -18,7 +18,7 @@ CredentialAction = Literal[
     "credential.revoke",
     "credential.test",
     "model.set",
-    "oauth.client.set",
+    "oauth.client.register",
     "oauth.connect",
     "oauth.disconnect",
     "oauth.reauth_required",
