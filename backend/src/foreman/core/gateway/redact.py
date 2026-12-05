@@ -35,8 +35,10 @@ MAX_STRING_LINES: Final = 100
 MAX_DEPTH: Final = 8
 _ELLIPSIS: Final = "…"
 
+# `auth(?!…)` : « author » (auteur d'un ticket) n'est pas un secret, « authorization » le reste.
 _WORDS: Final = (
-    r"pass(?:word|wd)?|pwd|secret|token|api[_-]?key|private[_-]?key|credential|auth|cookie|"
+    r"pass(?:word|wd)?|pwd|secret|token|api[_-]?key|private[_-]?key|credential|"
+    r"auth(?!or(?!i[sz]))|cookie|"
     r"session|access[_-]?key|ssh[_-]?key"
 )
 # Nom contenant un mot sensible : au plus 80 caractères avant et après, ancré sur un début de nom.
