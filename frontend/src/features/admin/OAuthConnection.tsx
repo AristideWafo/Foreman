@@ -9,6 +9,8 @@ const NAMES: Record<string, string> = { gitlab: "GitLab" };
 const SETUP_ERRORS: Record<NonNullable<OAuthView["error"]>, (name: string) => string> = {
   registration_disabled: (name) =>
     `${name} refuse l'enregistrement automatique : un administrateur l'a peut-être désactivé.`,
+  registration_refused: (name) =>
+    `${name} a refusé la demande d'enregistrement de Foreman. Vérifiez son adresse publique, puis consultez les journaux du serveur.`,
   registration_throttled: (name) =>
     `Trop d'enregistrements demandés à ${name}. Réessayez dans une heure.`,
   metadata_refused: (name) =>

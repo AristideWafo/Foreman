@@ -141,8 +141,16 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
   const tokenId = `token-${connector}`;
   const tokenLabels = Object.fromEntries(integration.tokens.map((t) => [t.name, t.label]));
   const single = integration.tokens.length === 1 ? integration.tokens[0] : undefined;
+  // Une action efface le message d'erreur de l'autre : un ancien échec ne reste pas affiché.
   // Les verdicts d'un test précédent ne valent plus après le retrait du jeton.
-  const disconnect = () => revoke.mutate(connector, { onSuccess: () => test.reset() });
+  const disconnect = () => {
+    test.reset();
+    revoke.mutate(connector, { onSuccess: () => test.reset() });
+  };
+  const runTest = () => {
+    revoke.reset();
+    test.mutate(connector);
+  };
 
   return (
     <li className="flex flex-col gap-3 rounded-xl border p-4">
@@ -174,12 +182,7 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
           )}
           {integration.configured ? (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={test.isPending}
-                onClick={() => test.mutate(connector)}
-              >
+              <Button variant="outline" size="sm" disabled={test.isPending} onClick={runTest}>
                 {test.isPending ? "Test…" : "Tester"}
                 <span className="sr-only"> {connector}</span>
               </Button>
