@@ -154,6 +154,18 @@ if [[ "$WITH_DB" -eq 1 ]]; then
   export COMPOSE_PROFILES="db"
 fi
 
+# Chaque déploiement ajoute une image : sans nettoyage le disque se remplit. On garde les 3 plus
+# récentes de CE dépôt, l'image déployée et la précédente (retour arrière). `rmi` sans -f refuse une
+# image utilisée par un conteneur, et un échec ici ne fait pas échouer le déploiement.
+KEEP_IMAGES=3
+prune_old_images() {
+  docker images --digests --format '{{.Repository}}@{{.Digest}}' "${IMAGE%@*}" \
+    | tail -n +$((KEEP_IMAGES + 1)) \
+    | grep -E "$IMAGE_RE" \
+    | grep -vxF -e "$IMAGE" -e "${previous:-$IMAGE}" \
+    | xargs -r -n1 docker rmi >/dev/null 2>&1 || true
+}
+
 # --- Compose ------------------------------------------------------------------------------
 cp "$COMPOSE_TEMPLATE" compose.yaml
 chmod 0640 compose.yaml
@@ -195,6 +207,7 @@ if compose up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT"; then
   echo "$IMAGE" > .current-image
   info "déployé : ${IMAGE} sur https://${DOMAIN}"
   compose ps
+  prune_old_images
   exit 0
 fi
 
