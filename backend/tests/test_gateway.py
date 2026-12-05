@@ -1643,3 +1643,12 @@ async def test_an_inventory_round_is_read_whole_and_reads_over_the_limit_are_aud
     denied = [(r.tool, r.result_redacted) for r in rows if r.decision == "denied"]
     assert denied == [("gitlab.list_groups", {"code": "limit_reached"})]
     assert world.gitlab.calls == MAX_READS_PER_ROUND
+
+
+def test_an_author_name_stays_readable_while_authorization_is_masked() -> None:
+    masked = redact_module.redact_value(
+        {"author": "alice", "authorization": "abc123", "auth": "abc123", "authorisation": "abc123"},
+        set(),
+    )
+    assert "alice" in str(masked) and "abc123" not in str(masked)
+    assert "abc123" not in redact_module.mask_text("Authorization: Bearer abc123")
