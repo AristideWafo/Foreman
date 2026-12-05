@@ -9,6 +9,7 @@ Fermé par défaut : un couple (connecteur, paramètre parent) absent de `PARENT
 nouvel outil de création doit donc déclarer ici d'où vient son parent.
 """
 
+import re
 from collections.abc import Callable, Mapping
 from typing import Final
 from uuid import UUID
@@ -40,15 +41,33 @@ def gitlab_parents(catalog: Catalog) -> Mapping[int, str]:
     return found
 
 
-def _gitlab_roots(catalog: Catalog) -> frozenset[str]:
-    return frozenset(str(group_id) for group_id in gitlab_parents(catalog))
+_PROJECT_PATH: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)+")
+
+
+def _in_gitlab_group_id(catalog: Catalog, parent: str) -> bool:
+    return parent in {str(group_id) for group_id in gitlab_parents(catalog)}
+
+
+def _under_gitlab_group(catalog: Catalog, path: str) -> bool:
+    """Projet existant situé sous un groupe du référentiel, sous-groupes inclus. Le `/` final
+    écarte un voisin (`groupe/backend-evil`). L'adaptateur vérifie que ce chemin est bien celui
+    du projet visé."""
+    if not _PROJECT_PATH.fullmatch(path) or ".." in path or path.lower().endswith(".git"):
+        return False
+    lowered = path.lower()
+    return any(lowered.startswith(f"{root.lower()}/") for root in gitlab_parents(catalog).values())
+
+
+def _environment(catalog: Catalog, parent: str) -> bool:
+    return parent in _environment_roots(catalog)
 
 
 # (connecteur, paramètre parent) -> les seuls parents permis, lus dans un référentiel.
-PARENTS: Final[Mapping[tuple[str, str], Callable[[Catalog], frozenset[str]]]] = {
+PARENTS: Final[Mapping[tuple[str, str], Callable[[Catalog, str], bool]]] = {
     # Les groupes sont créés à la main : seul le référentiel les désigne.
-    ("gitlab", "parent_group_id"): _gitlab_roots,
-    ("server", "environment"): _environment_roots,
+    ("gitlab", "parent_group_id"): _in_gitlab_group_id,
+    ("gitlab", "project_path"): _under_gitlab_group,
+    ("server", "environment"): _environment,
 }
 
 
@@ -96,9 +115,9 @@ async def in_scope(
     if scope.kind == "read":
         return True
     if scope.kind == "create":
-        roots = PARENTS.get((tool.connector, scope.parent or ""))
+        allowed = PARENTS.get((tool.connector, scope.parent or ""))
         parent = _identifier(params.get(scope.parent or ""))
-        if roots is None or parent is None or parent not in roots(catalog):
+        if allowed is None or parent is None or not allowed(catalog, parent):
             return False
         return not await _owned_by_another_project(registry, project_id, tool, params)
     if tool.registry is None:

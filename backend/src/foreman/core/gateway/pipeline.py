@@ -31,6 +31,7 @@ from foreman.core.connector_state import ConnectorStore
 from foreman.core.events import DiagnosticCode, Requirement, ToolDiagnostic
 from foreman.core.gateway.budget import CallBudget
 from foreman.core.gateway.errors import CallDenied, CallFailed, DenialCode, FailureCode
+from foreman.core.gateway.free_text import refused_text
 from foreman.core.gateway.port import GatewayCall, GatewayResult, ProbeReport, ReadCall
 from foreman.core.gateway.probe import ConnectorProbes
 from foreman.core.gateway.redact import (
@@ -587,6 +588,8 @@ class ToolGateway:
     ) -> None:
         if "environment" in call.params and call.params["environment"] != plan_environment:
             raise _Refusal("environment_mismatch")
+        if refused_text(tool.tool, call.params):  # valeur résolue : revérifiée
+            raise _Refusal("invalid_params")
         if reads_secret_file(call.params):
             raise _Refusal("scope_violation")
         allowed = await in_scope(
