@@ -13,14 +13,13 @@ from foreman.core.gateway.pipeline import ToolGateway
 from foreman.core.planning import Draft, DraftStep, Planner
 from foreman.core.ports import AdapterError, AdapterResult, RawLogStore, ToolAdapter
 from foreman.core.store import DEV_USER_ID, Approved, AuditEntry, Stores
-from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
 from foreman.integrations.dns.simulated import SimulatedDns
 from foreman.integrations.gitlab.simulated import SimulatedGitLab
 from foreman.integrations.server.simulated import SimulatedServer
-from support import ADMIN_PRINCIPAL, dev_members
+from support import ADMIN_PRINCIPAL, dev_members, mechanics_catalog, repository
 
-REF = {"$from": {"step": 1, "field": "group_id"}}
+REF = {"$from": {"step": 1, "field": "web_url"}}
 
 
 class RefusingSecondCall:
@@ -39,13 +38,11 @@ class RefusingSecondCall:
 
 
 def catalog() -> Catalog:
-    return load_catalog(environment="staging")
+    return mechanics_catalog()
 
 
-def gitlab(first_group_id: int = 2000) -> SimulatedGitLab:
-    return SimulatedGitLab.from_referentiel(
-        catalog().referentiels["gitlab-groups"].data, first_group_id=first_group_id
-    )
+def gitlab(first_project_id: int = 5000) -> SimulatedGitLab:
+    return SimulatedGitLab(first_project_id=first_project_id)
 
 
 def engine_for(
@@ -58,8 +55,8 @@ def engine_for(
         catalog=catalog(),
         stores=stores,
         members=dev_members(),
+        mcp_adapters={"gitlab": adapter},
         adapters={
-            "gitlab": adapter,
             "server": SimulatedServer(),
             "dns": SimulatedDns.from_referentiel(catalog().referentiels["infra-staging"].data),
         },
@@ -73,19 +70,19 @@ async def run_plan(
     stores: Stores, events: InMemoryEventLog, engine: ExecutionEngine, project: UUID, child: str
 ) -> UUID:
     draft = Draft(
-        title="Groupes",
-        summary="Deux groupes",
+        title="Dépôts",
+        summary="Deux dépôts",
         environment="staging",
         steps=[
             DraftStep(
                 "Racine",
-                "gitlab.create_group",
-                {"parent_group_id": 1000, "name": "A", "path": "aa"},
+                "gitlab.create_project",
+                repository("aa"),
             ),
             DraftStep(
                 "Enfant",
-                "gitlab.create_group",
-                {"parent_group_id": REF, "name": child, "path": child},
+                "gitlab.create_project",
+                repository(child, name=REF),
             ),
         ],
     )
@@ -159,8 +156,8 @@ async def test_a_restarted_fake_does_not_replay_a_stale_step_result() -> None:
     await run_plan(stores, events, engine_for(stores, events, gitlab()), project, "bb")
 
     # « Redémarrage » : nouveau faux amnésique (autres ids), même base ; l'étape 1 a la même clé.
-    second = await run_plan(stores, events, engine_for(stores, events, gitlab(3000)), project, "cc")
+    second = await run_plan(stores, events, engine_for(stores, events, gitlab(6000)), project, "cc")
 
     execution = await stores.executions.get(project, second)
     assert execution is not None and execution.state == "succeeded"
-    assert execution.steps[0].result is not None and execution.steps[0].result["group_id"] == 3000
+    assert execution.steps[0].result is not None and execution.steps[0].result["project_id"] == 6000

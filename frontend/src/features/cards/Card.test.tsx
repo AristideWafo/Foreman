@@ -28,7 +28,7 @@ const PROJECT_ID = "00000000-0000-4000-8000-000000000001";
 const PLAN_ID = "00000000-0000-4000-8000-000000000003";
 const PLAN_HASH = `sha256:${"0".repeat(63)}1`;
 const PLAN_SEQ = 4; // première carte plan (proposée)
-const LAST_SEQ = 40; // carte d'exécution terminée
+const LAST_SEQ = 31; // carte d'exécution terminée
 
 /** Rejoue les `count` premiers événements du fixture par le parseur puis le reducer, comme le flux SSE. */
 function replay(count: number, events: readonly unknown[] = s01): TimelineState {
@@ -87,19 +87,19 @@ test("S1, carte plan : étapes, Skills, empreinte et bouton « Valider le plan �
   const plan = screen.getByRole("group", {
     name: "Plan : Safe Eat : GitLab et déploiement en staging",
   });
-  expect(within(plan).getByText("Étapes : 0 sur 8 terminées")).toBeInTheDocument();
+  expect(within(plan).getByText("Étapes : 0 sur 5 terminées")).toBeInTheDocument();
   expect(within(plan).getByText("Proposé")).toBeInTheDocument();
   // Outil, classe et réversibilité de chaque étape.
   expect(
-    within(plan).getAllByText("gitlab.create_group · Écriture (registre) · Compensable"),
-  ).toHaveLength(3);
+    within(plan).getAllByText("gitlab.create_project · Écriture (registre) · Irréversible"),
+  ).toHaveLength(2);
   expect(within(plan).getByText("server.healthcheck · Lecture · Sans objet")).toBeVisible();
   expect(within(plan).getByText("staging")).toBeVisible();
   expect(within(plan).getByText("Niveau 2")).toBeVisible();
   expect(within(plan).getByText("backend : go-api, frontend : vue-web")).toBeVisible();
   expect(
     within(plan).getByText(
-      "gitlab-project-creation (v1), go-backend-standard (v1), docker-staging-deploy (v1)",
+      "gitlab-project-creation (v2), go-backend-standard (v1), docker-staging-deploy (v1)",
     ),
   ).toBeVisible();
   // Empreinte tronquée, valeur complète en infobulle.
@@ -122,27 +122,28 @@ test("S1, carte exécution réussie : étapes, journal, budget, ressources et r�
   const execution = screen.getByRole("group", { name: "Exécution" });
   expect(within(execution).getByRole("status")).toHaveTextContent("Terminée");
   expect(within(execution).getByText(/Vérifier la santé du projet/)).toHaveTextContent("Réussie");
-  expect(within(execution).getByText("8 sur 60 appels d'outils · 0 s sur 30 min")).toBeVisible();
+  expect(within(execution).getByText("5 sur 60 appels d'outils · 0 s sur 30 min")).toBeVisible();
   expect(within(execution).getByText("Niveau 2")).toBeVisible();
   // Ressources avec URL : lien https ; sans URL : texte seul. Puis les liens du résultat.
   const hrefs = within(execution)
     .getAllByRole("link")
     .map((a) => a.getAttribute("href"));
-  expect(hrefs).toHaveLength(10);
-  expect(hrefs[0]).toBe("https://gitlab.example.org/foreman-demo/safe-eat");
+  expect(hrefs).toHaveLength(4);
+  expect(hrefs[0]).toBe("https://gitlab.example.org/foreman-demo/backend/safe-eat-api");
   expect(within(execution).getByText("staging/safe-eat")).toBeVisible();
   expect(within(execution).queryByRole("link", { name: "staging/safe-eat" })).toBeNull();
-  expect(within(execution).getByText("8 étapes réussies sur 8 en staging.")).toBeVisible();
+  expect(within(execution).getByText("5 étapes réussies sur 5 en staging.")).toBeVisible();
   // Journal de l'étape 1, reçu à part (execution_log) et conservé quand la carte est réémise.
   expect(within(execution).getByRole("log", { name: "Journal de l'étape 1" })).toHaveTextContent(
-    "groupe foreman-demo/safe-eat créé",
+    "dépôt safe-eat-api créé",
   );
 });
 
 test("après approbation, la carte plan réémise n'a plus de bouton et l'exécution est une seule carte", () => {
   renderCards(replay(LAST_SEQ));
   expect(screen.queryByRole("button", { name: "Valider le plan" })).toBeNull();
-  expect(screen.getAllByRole("group")).toHaveLength(2);
+  // Plan, approbation administrateur (créations irréversibles, R8) et exécution.
+  expect(screen.getAllByRole("group")).toHaveLength(3);
   expect(screen.getByText("Validé")).toBeInTheDocument();
 });
 
@@ -296,14 +297,14 @@ test("S10, team_admin : boutons « Approuver » et « Refuser » ; approuvée, p
 
 // --- Critère de fin : S11, la carte d'exécution marque les ressources déjà présentes ------------------------
 
-test("S11, rejeu : 6 badges « déjà présente » et 8 étapes réussies sur la dernière carte d'exécution", () => {
-  renderCards(replay(78, s11)); // seq 78 : seconde exécution, terminée
+test("S11, rejeu : 3 badges « déjà présente » et 5 étapes réussies sur la dernière carte d'exécution", () => {
+  renderCards(replay(58, s11)); // seq 58 : seconde exécution, terminée
   const card = screen.getAllByRole("group", { name: "Exécution" }).at(-1)!;
-  expect(within(card).getAllByText("déjà présente")).toHaveLength(6);
+  expect(within(card).getAllByText("déjà présente")).toHaveLength(3);
   // Résumé fourni par le serveur, affiché tel quel.
   expect(
     within(card).getByText(
-      "8 étapes réussies sur 8 en staging. 6 ressources déjà présentes, aucune créée.",
+      "5 étapes réussies sur 5 en staging. 3 ressources déjà présentes, aucune créée.",
     ),
   ).toBeVisible();
 });
@@ -330,7 +331,7 @@ test("exécution bloquée : bouton « Relancer le plan » ; exécution réussie 
 // --- Critère de fin : S12, plan invalidé ---------------------------------------------------------
 
 test("S12, plan v1 invalidé : raison, changements, sans « Valider le plan » ; « Refaire le plan » seulement si non remplacé", () => {
-  const state = replay(46, s12); // seq 46 : plan v1 invalidé (project_changed), plan v2 déjà exécuté
+  const state = replay(37, s12); // seq 37 : plan v1 invalidé (project_changed), plan v2 déjà exécuté
   const items = foldExecutions(state.items);
   const plan = items.find((i) => i.kind === "card" && i.card.kind === "plan" && !i.execution);
   if (plan?.kind !== "card") throw new Error("plan v1 absent");
@@ -345,13 +346,13 @@ test("S12, plan v1 invalidé : raison, changements, sans « Valider le plan » ;
   const group = screen.getByRole("group", { name: /^Plan :/ });
   expect(within(group).getByText("Invalidé")).toBeVisible();
   expect(within(group).getByText("Le projet a changé depuis ce plan")).toBeVisible();
-  expect(within(group).getByText("Registre : gitlab_group")).toBeVisible();
+  expect(within(group).getByText("Registre : gitlab_project")).toBeVisible();
   expect(within(group).queryByRole("button", { name: "Valider le plan" })).toBeNull();
   expect(within(group).getByRole("button", { name: "Refaire le plan" })).toBeEnabled();
 });
 
 test("S12, plan invalidé le plus récent : findRetry renvoie le message d'origine", () => {
-  const events = [...s12.slice(0, 4), { ...s12[45], seq: 5 }]; // seq contigus // message, plan v1 proposé, puis sa réémission invalidée
+  const events = [...s12.slice(0, 4), { ...s12[36], seq: 5 }]; // seq contigus // message, plan v1 proposé, puis sa réémission invalidée
   expect(findRetry(foldExecutions(replay(5, events).items))).toMatchObject({
     text: "Crée le projet Safe Eat : GitLab, puis déploiement en staging.",
   });
@@ -365,7 +366,7 @@ test("diagnostic : extrait masqué, Réessayer et Annuler ; log brut seulement p
     kind: "diagnostic",
     execution_id: "e",
     step: 1,
-    tool: "gitlab.create_group",
+    tool: "gitlab.create_project",
     extract: ["ERROR boom"],
     raw_log_available: true,
   };

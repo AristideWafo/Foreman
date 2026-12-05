@@ -1,4 +1,4 @@
-"""Backend `mcp` côté catalogue et gateway : projection de la sortie, écriture impossible."""
+"""Backend `mcp` côté catalogue et gateway : projection de la sortie, écriture fermée."""
 
 from collections.abc import Mapping
 
@@ -6,94 +6,71 @@ import pytest
 from pydantic import JsonValue, ValidationError
 
 from foreman.bootstrap.provider import read_tool_definitions
-from foreman.core.catalog import Catalog, McpDefinition, ToolDefinition
+from foreman.core.catalog import MCP_WRITES, McpWrite, ToolDefinition
 from foreman.core.gateway.errors import CallDenied
-from foreman.core.gateway.pipeline import ToolGateway
 from foreman.core.gateway.port import ReadCall
 from foreman.core.ports import AdapterResult
 from foreman.core.store import DEV_USER_ID
-from support import dev_members
-from test_gateway import World, base_catalog, make_world, with_tool
+from test_gateway import BACKEND, make_world, real_catalog
 
 
 class ChattyMcpAdapter:
     """Renvoie bien plus que le schéma `output:`, comme un serveur MCP."""
 
-    def __init__(self) -> None:
-        self.calls = 0
-
     async def execute(
         self, tool: str, params: Mapping[str, JsonValue], idempotency_key: str
     ) -> AdapterResult:
-        self.calls += 1
         group: dict[str, JsonValue] = {
             "id": 7,
             "name": "Equipe",
-            "full_path": "demo/equipe",
-            "web_url": "https://gitlab.example.org/demo/equipe",
+            "fullPath": "demo/equipe",
+            "webUrl": "https://gitlab.example.org/demo/equipe",
             "runners_token": "hors-schema",
         }
-        return AdapterResult(output={"groups": [group], "instructions": "hors-schema"})
-
-
-def mcp_world(
-    tool: str,
-) -> tuple[World, Catalog, ToolGateway, ChattyMcpAdapter]:
-    world = make_world()
-    catalog = base_catalog()
-    base = catalog.connectors["gitlab"]
-    endpoint = McpDefinition(
-        url="https://mcp.example.org/mcp", allowed_hosts=["mcp.example.org"], auth="oauth"
-    )
-    connectors = {**catalog.connectors, "gitlab": base.model_copy(update={"mcp": endpoint})}
-    catalog = with_tool(catalog, tool, backend="mcp", mcp_tool="remote_tool")
-    catalog = Catalog(
-        catalog.tools,
-        catalog.skills,
-        catalog.referentiels,
-        catalog.policy,
-        catalog.policy_sha256,
-        connectors,
-    )
-    adapter = ChattyMcpAdapter()
-    gateway = ToolGateway(
-        catalog=catalog,
-        stores=world.stores,
-        adapters={"gitlab": world.gitlab, "server": world.server, "dns": world.gitlab},
-        members=dev_members(),
-        mcp_adapters={"gitlab": adapter},
-    )
-    return world, catalog, gateway, adapter
+        return AdapterResult(output={"nodes": [group], "instructions": "hors-schema"})
 
 
 async def test_fields_outside_the_output_schema_are_dropped_and_the_backend_is_audited() -> None:
-    world, _, gateway, adapter = mcp_world("gitlab.list_groups")
+    world = make_world(gitlab=ChattyMcpAdapter())
     project = (await world.projects.create("p")).id
 
-    out = await gateway.read(ReadCall(project, DEV_USER_ID, "gitlab.list_groups", {}))
+    out = await world.gateway.read(ReadCall(project, DEV_USER_ID, "gitlab.list_groups", {}))
 
-    assert (adapter.calls, world.gitlab.calls) == (1, 0)
-    assert set(out) == {"groups"}
+    assert set(out) == {"nodes"} and "Equipe" in str(out)
     assert "hors-schema" not in str(out)
-    assert "Equipe" in str(out)
     row = (await world.stores.audit.list_for_project(project))[-1]
     assert row.result_redacted is not None and row.result_redacted["backend"] == "mcp"
 
 
-async def test_an_mcp_write_tool_is_neither_listed_nor_callable_from_the_chat() -> None:
-    declared = base_catalog().tools["gitlab.create_group"].model_dump(by_alias=True)
-    with pytest.raises(ValidationError, match="aucune écriture via MCP"):
-        ToolDefinition.model_validate({**declared, "backend": "mcp", "mcp_tool": "create_group"})
-    # Même si un tel outil entrait dans le catalogue : jamais exposé ni appelé par le chat.
-    world, catalog, gateway, adapter = mcp_world("gitlab.create_group")
-    project = (await world.projects.create("p")).id
-
-    names = {t["name"] for t in read_tool_definitions(catalog)}
-    with pytest.raises(CallDenied) as denied:
-        await gateway.read(
-            ReadCall(project, DEV_USER_ID, "gitlab.create_group", {"parent_group_id": 1000})
+async def test_the_only_mcp_write_is_frozen_closed_and_never_reachable_from_the_chat() -> None:
+    # Table figée : l'élargir se voit dans ce test, donc en relecture.
+    assert dict(MCP_WRITES) == {
+        "gitlab.create_project": McpWrite(
+            "save_project", frozenset({"parent_group_id", "name", "path", "boilerplate"})
         )
+    }
+    declared = real_catalog().tools["gitlab.create_project"].model_dump(by_alias=True)
+    ToolDefinition.model_validate(declared)
+    properties = declared["input"]["properties"]
+    for change in (
+        {"tool": "gitlab.update_project"},
+        {"mcp_tool": "delete_project"},
+        # Un champ désignant un projet EXISTANT transformerait la création en modification.
+        {
+            "input": {
+                **declared["input"],
+                "properties": {**properties, "project_id": {"type": "integer"}},
+            }
+        },
+        {"reversibility": "compensable"},
+    ):
+        with pytest.raises(ValidationError, match="MCP"):
+            ToolDefinition.model_validate({**declared, **change})
 
-    assert not any("create_group" in name for name in names)
-    assert denied.value.code == "policy_denied"
-    assert adapter.calls == 0
+    world = make_world(real_catalog())
+    project = (await world.projects.create("p")).id
+    assert not any("create_" in str(t["name"]) for t in read_tool_definitions(world.catalog))
+    with pytest.raises(CallDenied) as denied:
+        call = ReadCall(project, DEV_USER_ID, "gitlab.create_project", {"parent_group_id": BACKEND})
+        await world.gateway.read(call)
+    assert denied.value.code == "policy_denied" and world.gitlab.calls == 0

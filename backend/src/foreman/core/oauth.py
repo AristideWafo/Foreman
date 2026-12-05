@@ -1,4 +1,4 @@
-"""Ports OAuth 2.0 (découverte, enregistrement automatique, code d'autorisation + PKCE) :
+"""Ports OAuth 2.0 (jetons, découverte, enregistrement automatique, code d'autorisation + PKCE) :
 `infra/oauth.py` les implémente.
 
 Les erreurs ne portent qu'un code d'une liste fermée : ni jeton, ni code d'autorisation, ni
@@ -14,6 +14,7 @@ from pydantic import SecretStr
 OAuthErrorCode = Literal[
     "client_missing",  # aucun client enregistré chez le fournisseur
     "registration_disabled",
+    "registration_refused",
     "registration_throttled",
     "metadata_refused",
     "not_connected",  # aucun jeton enregistré
@@ -30,7 +31,8 @@ OAuthErrorCode = Literal[
 
 # Raison affichable d'une connexion qui n'a pas pu démarrer (liste fermée, sans détail fournisseur).
 OAuthSetupError = Literal[
-    "registration_disabled",  # le fournisseur refuse l'enregistrement automatique
+    "registration_disabled",  # le fournisseur ne permet pas l'enregistrement automatique
+    "registration_refused",  # le fournisseur refuse la demande (adresse de retour, par exemple)
     "registration_throttled",  # trop d'enregistrements demandés
     "metadata_refused",  # métadonnées du fournisseur absentes ou non conformes
     "unavailable",  # fournisseur injoignable
@@ -49,8 +51,16 @@ class OAuthError(Exception):
 
 
 class AccessTokens(Protocol):
-    async def bearer(self) -> SecretStr:
-        """Jeton d'accès valide, rafraîchi au besoin. Lève `OAuthError`."""
+    """Jeton Bearer d'UN connecteur, relu à chaque appel. Les deux méthodes lèvent `OAuthError`."""
+
+    async def bearer(self, *, rejected: SecretStr | None = None) -> SecretStr:
+        """Jeton d'accès valide, rafraîchi au besoin. `rejected` : jeton que le serveur vient de
+        refuser (401) ; s'il est encore le jeton courant, il est rafraîchi même non échu."""
+        ...
+
+    async def reject(self, token: SecretStr) -> None:
+        """Le serveur refuse aussi un jeton fraîchement renouvelé : s'il est encore le jeton
+        courant, la connexion passe à `reauth_required`."""
         ...
 
 

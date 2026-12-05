@@ -103,6 +103,8 @@ async def approve_and_wait(
     done = asyncio.create_task(_wait_for(state.events, project_id, "card", "state", "succeeded"))
     await asyncio.sleep(0)
     response = await decide(client, project_id, card, HEADERS_ADMIN, admin=False)
+    if response.status_code == 202:  # création de dépôt, irréversible : accord admin (R8)
+        response = await decide(client, project_id, card, HEADERS_ADMIN, admin=True)
     if response.status_code == 201:
         await done
     else:

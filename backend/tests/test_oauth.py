@@ -13,13 +13,11 @@ from pydantic import JsonValue, SecretStr
 
 from foreman.core.connector_state import CONNECTOR_OAUTH_KIND
 from foreman.core.oauth import OAuthError
-from foreman.core.ports import PermissionMissing
 from foreman.infra import oauth as oauth_module
 from foreman.infra.db.engine import make_engine
 from foreman.infra.db.migrate import upgrade_head
 from foreman.infra.db.secrets import PostgresSecretStore
 from foreman.infra.secrets import InMemorySecretStore, Keyring
-from foreman.integrations.gitlab.client import GitLabClient
 from gitlab_oauth_fake import (
     REGISTRATION_ID,
     RESOURCE_PATH,
@@ -30,7 +28,6 @@ from gitlab_oauth_fake import (
     oauth_world,
 )
 
-TOKEN_INFO = "https://gitlab.com/oauth/token/info"  # noqa: S105
 EVIL = "https://evil.example"
 
 
@@ -95,6 +92,18 @@ async def test_concurrent_starts_register_once_and_a_dead_client_is_limited_per_
     assert not await store.exists(REGISTRATION_ID)
 
 
+async def test_a_refused_registration_is_not_reported_as_disabled_by_an_administrator() -> None:
+    server = FakeGitLabAuthServer()
+    oauth, _, _, _ = oauth_client(server)
+    server.register_status = 400  # la demande est refusée, la fonction n'est pas coupée
+    with pytest.raises(OAuthError) as refused:
+        await oauth.authorize_url(session_hash="s1", user_id=uuid4())
+    assert refused.value.code == "registration_refused" == oauth.setup_error
+    server.register_status = 201
+    await oauth.authorize_url(session_hash="s1", user_id=uuid4())
+    assert oauth.setup_error is None  # le message précédent ne reste pas affiché
+
+
 async def test_ten_concurrent_reads_with_an_expired_token_refresh_once() -> None:
     server = FakeGitLabAuthServer()
     tokens, store, connectors, _ = await oauth_world(server, connected_for_s=-1)
@@ -115,13 +124,14 @@ async def test_a_dead_grant_asks_for_reconnection_once_and_leaks_nothing(
     server = FakeGitLabAuthServer()
     tokens, store, connectors, _ = await oauth_world(server, connected_for_s=60)
     server.refresh.clear()  # autorisation retirée chez GitLab
-    client = GitLabClient(tokens, token_info_url=TOKEN_INFO, transport=server)
 
-    failures = await asyncio.gather(
-        *(client.get("/groups") for _ in range(3)), return_exceptions=True
-    )
+    failures = await asyncio.gather(*(tokens.bearer() for _ in range(3)), return_exceptions=True)
 
-    assert all(isinstance(f, PermissionMissing) and f.__cause__ is None for f in failures)
+    assert all(isinstance(f, OAuthError) and f.__cause__ is None for f in failures)
+    assert {f.code for f in failures if isinstance(f, OAuthError)} <= {
+        "reauth_required",
+        "not_connected",
+    }
     assert connectors.reauth == ["gitlab"] and len(server.token_posts) == 1
     assert not await store.exists(TOKEN_ID)
     exposed = caplog.text + " ".join(str(f) for f in failures)

@@ -1519,7 +1519,7 @@ export interface components {
             /** Connected As */
             connected_as?: string | null;
             /** Error */
-            error?: ("registration_disabled" | "registration_throttled" | "metadata_refused" | "unavailable") | null;
+            error?: ("registration_disabled" | "registration_refused" | "registration_throttled" | "metadata_refused" | "unavailable") | null;
         };
         /**
          * PermissionCardData
@@ -1871,7 +1871,7 @@ export interface components {
              * @description Cause fermée d'une lecture en erreur
              * @default null
              */
-            code: ("unknown_context" | "unknown_tool" | "invalid_params" | "policy_denied" | "approval_required" | "plan_not_approved" | "plan_hash_mismatch" | "call_differs_from_step" | "environment_mismatch" | "scope_violation" | "budget_exceeded" | "stale_lease" | "step_not_ready" | "call_in_progress" | "permission_missing" | "timeout" | "foreign_resource" | "adapter_error" | "adapter_defect" | "invalid_output" | "storage_unavailable" | "internal_error" | "limit_reached") | null;
+            code: ("unknown_context" | "unknown_tool" | "invalid_params" | "policy_denied" | "approval_required" | "plan_not_approved" | "plan_hash_mismatch" | "call_differs_from_step" | "environment_mismatch" | "scope_violation" | "budget_exceeded" | "stale_lease" | "step_not_ready" | "call_in_progress" | "permission_missing" | "timeout" | "foreign_resource" | "rate_limited" | "adapter_error" | "adapter_defect" | "invalid_output" | "storage_unavailable" | "internal_error" | "limit_reached") | null;
             /**
              * Outcome
              * @enum {string}

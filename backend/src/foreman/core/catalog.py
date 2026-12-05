@@ -44,6 +44,23 @@ ScopeKind = Literal["create", "update", "read"]
 Decision = Literal["allow", "allow_if"]
 Backend = Literal["rest", "mcp"]
 OUTPUT_TYPES: Final = frozenset({"string", "integer", "number", "boolean"})
+
+
+@dataclass(frozen=True, slots=True)
+class McpWrite:
+    """Une écriture MCP permise : l'outil distant et la liste EXACTE des paramètres d'entrée."""
+
+    mcp_tool: str
+    inputs: frozenset[str]
+
+
+# Liste FERMÉE des écritures MCP (figée par test) : toute autre écriture `backend: mcp` est refusée
+# au chargement. Aucun paramètre ne désigne une ressource existante : ces outils créent seulement.
+MCP_WRITES: Final[Mapping[str, McpWrite]] = {
+    "gitlab.create_project": McpWrite(
+        "save_project", frozenset({"parent_group_id", "name", "path", "boilerplate"})
+    ),
+}
 Purpose = Literal["resume", "rollback_own", "remediation"]
 SkillStatus = Literal["draft", "published"]
 
@@ -326,10 +343,32 @@ class ToolDefinition(_Strict):
         if self.backend != "mcp":
             return
         if self.tool_class != "read":
-            raise ValueError("aucune écriture via MCP : backend mcp exige class read")
+            self._check_mcp_write()
         # La gateway projette la sortie MCP sur `output:` : une forme inconnue écarterait tout.
         if not output_shape_ok(self.output):
             raise ValueError("output: forme non reconnue (obligatoire avec backend mcp)")
+
+    def _check_mcp_write(self) -> None:
+        allowed = MCP_WRITES.get(self.tool)
+        properties = self.input.get("properties")
+        if (
+            allowed is None
+            or allowed.mcp_tool != self.mcp_tool
+            or not isinstance(properties, dict)
+            or set(properties) != allowed.inputs
+        ):
+            raise ValueError("écriture MCP absente de la table fermée MCP_WRITES")
+        if (
+            self.tool_class != "write_registry"
+            or self.reversibility != "irreversible"
+            or self.idempotency is None
+            or self.idempotency.strategy != "lookup_then_create"
+            or self.scope is None
+            or self.scope.kind != "create"
+        ):
+            raise ValueError(
+                "écriture MCP : write_registry, irreversible, lookup_then_create et portée create"
+            )
 
     def _check_class(self, names: set[str]) -> None:
         is_write = self.tool_class in ("write_registry", "write_foreign", "destructive")
@@ -423,7 +462,8 @@ def parse_tool(raw: bytes, source: str) -> ToolDefinition:
 # --- Connecteurs -------------------------------------------------------------------------------
 
 _CONNECTOR_NAME_RE: Final = re.compile(r"^[a-z][a-z0-9_]*$")
-_PROBE_CALL_RE: Final = re.compile(r"^(GET|HEAD) /[^\s]*$")
+# Une sonde : un GET ou HEAD, ou la lecture MCP nommée (`MCP get_...`, `MCP list_...`).
+_PROBE_CALL_RE: Final = re.compile(r"^((GET|HEAD) /[^\s]*|MCP (get|list)_[a-z_]+)$")
 
 
 class PermissionHelp(_Strict):
@@ -459,7 +499,8 @@ EXPECTS_RE: Final = re.compile(r"\s*([A-Za-z_][\w.]{0,63})\s*(>=|<=|==|>|<)\s*(-
 
 
 class ProbeDefinition(_Strict):
-    """Une sonde déclarée : un appel en LECTURE SEULE (GET ou HEAD) qui prouve un droit.
+    """Une sonde déclarée : un appel en LECTURE SEULE (GET, HEAD ou outil MCP de lecture) qui
+    prouve un droit.
 
     `expects` (ex. « access_level >= 40 ») est évalué par la gateway sur les valeurs que la sonde
     observe (`ProbeOutcome.observed`) : valeur absente ou hors condition = droit manquant.
@@ -481,7 +522,7 @@ class ProbeDefinition(_Strict):
     @classmethod
     def _read_only(cls, value: str) -> str:
         if not _PROBE_CALL_RE.fullmatch(value):
-            raise ValueError("call: une sonde est un GET ou un HEAD")
+            raise ValueError("call: une sonde est un GET, un HEAD ou une lecture MCP")
         return value
 
 
@@ -495,7 +536,6 @@ class OAuthDeclaration(_Strict):
     permis. Les points d'accès viennent de la découverte, jamais d'une saisie."""
 
     resource: HttpsUrl
-    token_info_url: HttpsUrl | None = None
     scopes: list[str] = Field(min_length=1, max_length=20)
     allowed_hosts: list[Annotated[str, Field(pattern=r"^[a-z0-9.\-]{1,253}$")]] = Field(
         min_length=1, max_length=10
@@ -503,9 +543,8 @@ class OAuthDeclaration(_Strict):
 
     @model_validator(mode="after")
     def _hosts_allowed(self) -> "OAuthDeclaration":
-        for url in (self.resource, self.token_info_url):
-            if url is not None and urlsplit(url).netloc not in self.allowed_hosts:
-                raise ValueError("resource et token_info_url : hôte absent de allowed_hosts")
+        if urlsplit(self.resource).netloc not in self.allowed_hosts:
+            raise ValueError("resource : hôte absent de allowed_hosts")
         return self
 
 

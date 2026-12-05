@@ -68,7 +68,7 @@ async def test_s1_passes_through_the_real_provider_on_a_recorded_response() -> N
         "card",
         "turn_status",
     ]
-    assert len(events[3]["data"]["steps"]) == 8 and events[3]["data"]["status"] == "proposed"
+    assert len(events[3]["data"]["steps"]) == 5 and events[3]["data"]["status"] == "proposed"
     assert events[4]["data"] == {"status": "completed"}
     # Contraintes du modèle : choix d'outil automatique, arguments stricts, effort explicite.
     body = json.loads(transport.requests[0].content)

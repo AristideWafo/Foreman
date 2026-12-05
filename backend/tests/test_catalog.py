@@ -33,8 +33,7 @@ CATALOG_DIR = REPO_ROOT / "catalog"
 
 # Outil -> (classe, réversibilité) : la classe vient du catalogue, jamais du modèle.
 S1_TOOLS = {
-    "gitlab.create_group": ("write_registry", "compensable"),
-    "gitlab.create_project": ("write_registry", "compensable"),
+    "gitlab.create_project": ("write_registry", "irreversible"),
     "server.apply_playbook": ("write_registry", "per_playbook"),
     "server.healthcheck": ("read", "not_applicable"),
     "dns.list_records": ("read", "not_applicable"),
@@ -112,11 +111,10 @@ def test_the_matrix_loads_with_default_deny_and_the_minimal_rules() -> None:
 
 def test_the_referentiels_hold_the_fictitious_s1_facts() -> None:
     refs = load_catalog(CATALOG_DIR, environment="staging").referentiels
-    assert refs["gitlab-groups"].data["root_group"] == {
-        "id": 1000,
-        "path": "foreman-demo",
-        "web_url": "https://gitlab.example.org/foreman-demo",
-    }
+    assert refs["gitlab-groups"].data["groups"] == [
+        {"id": 1001, "full_path": "foreman-demo/backend", "kind": "backend"},
+        {"id": 1002, "full_path": "foreman-demo/frontend", "kind": "frontend"},
+    ]
     assert refs["infra-staging"].data["dns"] == {
         "wildcard": "*.staging.example.org",
         "managed_externally": True,
@@ -181,14 +179,16 @@ def _unknown_field(d: dict[str, Any]) -> None:
         pytest.param("server.apply_playbook", _drop_root_closure, id="no-additionalProperties"),
         pytest.param("server.apply_playbook", _open_root_closure, id="additionalProperties-true"),
         pytest.param("server.apply_playbook", _drop_nested_closure, id="nested-object-not-closed"),
-        pytest.param("gitlab.create_group", _drop_class, id="no-class"),
+        pytest.param("gitlab.create_project", _drop_class, id="no-class"),
         pytest.param("dns.list_records", _drop_reversibility, id="no-reversibility"),
-        pytest.param("gitlab.create_group", _unknown_class, id="unknown-class"),
-        pytest.param("gitlab.create_group", _drop_idempotency, id="write-without-idempotency"),
-        pytest.param("gitlab.create_group", _unmarked_registry, id="registry-not-foreman"),
-        pytest.param("gitlab.create_group", _scope_to_unknown_parameter, id="scope-unknown-param"),
-        pytest.param("gitlab.create_group", _idempotency_key_with_unknown_variable, id="bad-key"),
-        pytest.param("gitlab.create_group", _unknown_field, id="unknown-field"),
+        pytest.param("gitlab.create_project", _unknown_class, id="unknown-class"),
+        pytest.param("gitlab.create_project", _drop_idempotency, id="write-without-idempotency"),
+        pytest.param("gitlab.create_project", _unmarked_registry, id="registry-not-foreman"),
+        pytest.param(
+            "gitlab.create_project", _scope_to_unknown_parameter, id="scope-unknown-param"
+        ),
+        pytest.param("gitlab.create_project", _idempotency_key_with_unknown_variable, id="bad-key"),
+        pytest.param("gitlab.create_project", _unknown_field, id="unknown-field"),
     ],
 )
 def test_a_tool_definition_breaking_a_rule_is_refused(
@@ -612,19 +612,19 @@ def test_a_broken_apply_playbook_definition_is_refused(
 
 
 def test_playbooks_are_refused_on_a_tool_that_is_not_per_playbook() -> None:
-    source = copy.deepcopy(tool_source("gitlab.create_group"))
+    source = copy.deepcopy(tool_source("gitlab.create_project"))
     source["playbooks"] = {
         "x": {"reversibility": "compensable", "scope": {"kind": "update", "target": "path"}}
     }
     with pytest.raises(CatalogError):
-        parse_tool(dump(source), "gitlab.create_group")
+        parse_tool(dump(source), "gitlab.create_project")
 
 
 def test_a_tool_without_any_scope_is_refused() -> None:
-    source = copy.deepcopy(tool_source("gitlab.create_group"))
+    source = copy.deepcopy(tool_source("gitlab.create_project"))
     del source["scope"]
     with pytest.raises(CatalogError):
-        parse_tool(dump(source), "gitlab.create_group")
+        parse_tool(dump(source), "gitlab.create_project")
 
 
 @pytest.mark.parametrize(
@@ -641,10 +641,10 @@ def test_a_tool_without_any_scope_is_refused() -> None:
     ],
 )
 def test_a_malformed_scope_is_refused(scope: dict[str, Any]) -> None:
-    source = copy.deepcopy(tool_source("gitlab.create_group"))
+    source = copy.deepcopy(tool_source("gitlab.create_project"))
     source["scope"] = scope
     with pytest.raises(CatalogError):
-        parse_tool(dump(source), "gitlab.create_group")
+        parse_tool(dump(source), "gitlab.create_project")
 
 
 def test_a_read_tool_with_a_write_scope_is_refused() -> None:
@@ -887,7 +887,7 @@ def test_oauth_urls_must_be_https_on_an_allowed_host() -> None:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     declared = data["oauth"]
     assert parse_connector(dump(data), "connector.yaml").auth == "oauth"
-    for field in ("resource", "token_info_url"):
+    for field in ("resource",):
         url = declared[field]
         for bad in (
             url.replace("https:", "http:"),

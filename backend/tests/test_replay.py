@@ -38,9 +38,6 @@ async def test_the_default_entry_replays_the_s01_plan() -> None:
     assert [
         (s.tool, (s.params or {}).get("path", (s.params or {}).get("playbook"))) for s in plan.steps
     ] == [
-        ("gitlab.create_group", "safe-eat"),
-        ("gitlab.create_group", "backend"),
-        ("gitlab.create_group", "frontend"),
         ("gitlab.create_project", "safe-eat-api"),
         ("gitlab.create_project", "safe-eat-web"),
         ("server.apply_playbook", "bootstrap_project"),

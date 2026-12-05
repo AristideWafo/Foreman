@@ -1,22 +1,25 @@
 tool: gitlab.list_issues
-version: 1.0.0
+version: 2.0.0
 class: read
 reversibility: not_applicable
 connector: gitlab
+backend: mcp
+mcp_tool: list_work_items
 description: "Liste les tickets d'un projet GitLab selon leur état, 10 par page, titres coupés à 80 caractères."
 input:
   type: object
   required: [project_id, state]
   properties:
-    project_id: {type: integer, minimum: 1}
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
     state: {enum: [opened, closed, all]}
     search: {type: string, minLength: 1, maxLength: 100}
-    page: {type: integer, minimum: 1, maximum: 10}
+    first: {type: integer, minimum: 1, maximum: 10}
+    after: {type: string, minLength: 1, maxLength: 200}
   additionalProperties: false
 output:
-  issues:
-    - {iid: integer, title: string, state: string, author: string, labels: [string], web_url: string}
-  next_page: integer
+  nodes:
+    - {iid: integer, title: string, state: string, webUrl: string, updatedAt: string}
+  pageInfo: {hasNextPage: boolean, endCursor: string}
 scope: {kind: read}
 redact: []
 timeout_s: 15

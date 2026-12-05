@@ -11,7 +11,14 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from s01_run import ADMIN_HEADERS, DEV_HEADERS, USER_MESSAGE, _wait_for, configure_web
+from s01_run import (
+    ADMIN_HEADERS,
+    DEV_HEADERS,
+    USER_MESSAGE,
+    _wait_for,
+    approve_twice,
+    configure_web,
+)
 
 from foreman.bootstrap.configure import App
 from foreman.core.events import AnyEvent
@@ -40,11 +47,7 @@ async def play_round(client: httpx.AsyncClient, state: App, project_id: UUID) ->
     card = next(e.data for e in new if e.type == "card" and e.data.kind == "plan")
     done = asyncio.create_task(_wait_for(state.events, project_id, "card", "state", "succeeded"))
     await asyncio.sleep(0)
-    approval = await client.post(
-        f"/api/projects/{project_id}/plans/{card.plan_id}/approvals",  # type: ignore[union-attr]
-        json={"plan_hash": card.plan_hash, "decision": "approved"},  # type: ignore[union-attr]
-        headers=ADMIN_HEADERS,
-    )
+    approval = await approve_twice(client, project_id, card, ADMIN_HEADERS)
     assert approval.status_code == 201
     await done
     return Round(card, await state.events.read_after(project_id, 0))
@@ -64,8 +67,8 @@ class S11Run:
 
 def snapshot_fakes(state: App) -> dict[str, Any]:
     """Contenu des faux (groupes, dépôts, projets serveur) : de quoi prouver « rien de plus »."""
-    adapters = state.gateway._adapters  # type: ignore[union-attr]
-    gitlab = adapters["gitlab"]
+    adapters = state.gateway._backends["rest"]  # type: ignore[union-attr]
+    gitlab = state.gateway._backends["mcp"]["gitlab"]  # type: ignore[union-attr]
     return {
         "groups": sorted(gitlab.groups),
         "projects": sorted(gitlab.projects),

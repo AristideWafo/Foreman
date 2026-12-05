@@ -12,7 +12,7 @@ from foreman.core.identity import Member
 from foreman.core.ports import ProbeOutcome
 from foreman.core.store import DEV_USER_ID
 from foreman.infra.in_memory import InMemoryMemberStore
-from test_gateway import ONE_GROUP, World, call_for, make_world, start
+from test_gateway import ONE_PROJECT, World, call_for, make_world, start
 
 ADMIN_ID = uuid4()
 SECRET_TOKEN = "access-" + "B" * 24
@@ -29,7 +29,7 @@ class NamedProber:
 
     async def probe(self, token: str, name: str, call: str) -> ProbeOutcome:
         self.calls.append((token, name, call))
-        if not call.startswith(("GET ", "HEAD ")):
+        if not call.startswith(("GET ", "HEAD ", "MCP get_", "MCP list_")):
             self.writes += 1
         return ProbeOutcome(ok=name not in self.missing, scopes=self.excess, observed={"usable": 1})
 
@@ -42,11 +42,8 @@ def world_with(prober: NamedProber) -> World:
     gateway = ToolGateway(
         catalog=world.catalog,
         stores=world.stores,
-        adapters={
-            "gitlab": world.gitlab,
-            "server": world.server,
-            "dns": world.gateway._adapters["dns"],
-        },
+        mcp_adapters={"gitlab": world.gitlab},
+        adapters={"server": world.server, "dns": world.gateway._backends["rest"]["dns"]},
         members=members,
         probers={"gitlab": prober},
     )
@@ -70,13 +67,13 @@ async def test_only_an_org_admin_can_probe_and_the_refusal_is_audited() -> None:
 async def test_a_missing_right_makes_the_connector_incomplete_and_refuses_its_tool() -> None:
     prober = NamedProber(missing=frozenset({"connexion_valide"}))
     world = world_with(prober)
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     report = await world.gateway.probe("gitlab", ADMIN_ID)
     assert report.status == "incomplete"
     verdicts = {r.right: r.verdict for r in report.rights}
     assert verdicts == {"lire_groupes": "ok", "connexion_valide": "missing"}
     with pytest.raises(CallDenied) as denied:
-        await world.gateway.call(call_for(started))  # gitlab.create_group dépend du jeton main
+        await world.gateway.call(call_for(started))  # gitlab.create_project dépend du jeton main
     assert denied.value.code == "permission_missing"
     assert world.gitlab.calls == 0  # l'outil n'a pas atteint l'adaptateur
 
@@ -87,7 +84,9 @@ async def test_a_probe_never_writes_and_its_audit_row_holds_no_token() -> None:
     report = await world.gateway.probe("gitlab", ADMIN_ID)
     assert report.status == "complete"  # un scope en trop est signalé, il ne bloque pas
     assert {r.right for r in report.rights if r.verdict == "excess"} == {"sudo"}
-    assert prober.writes == 0 and len(prober.calls) == 2  # seulement les sondes déclarées, en GET
+    assert (
+        prober.writes == 0 and len(prober.calls) == 2
+    )  # seulement les sondes déclarées, des lectures
     (row,) = audit_rows(world, ADMIN_ID)
     assert (row.decision, row.tool_class) == ("executed", "read")  # type: ignore[attr-defined]
     assert SECRET_TOKEN not in repr(row)

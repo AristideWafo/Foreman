@@ -190,7 +190,8 @@ def add_integration_routes(
                 for m in declared_models()
             ]
             llm = LlmView(models=models, model=chosen)
-        # `connected_as` : le compte ne se lit que par MCP (`get_user`), pas encore livré.
+        # shortcut: `connected_as` reste vide (le compte lu par la sonde `get_user` n'est pas
+        # conservé) ; à ajouter si l'écran doit le nommer.
         client = app.oauth.get(connector)
         oauth = None if client is None else OAuthView(error=client.setup_error)
         return IntegrationView(
@@ -317,7 +318,7 @@ def add_integration_routes(
             log.warning("oauth_start_failed code=%s", exc.code)
             if exc.code == "registration_throttled":
                 raise ApiError(429, "too_many_requests") from None
-            if exc.code in ("registration_disabled", "metadata_refused"):
+            if exc.code in ("registration_disabled", "registration_refused", "metadata_refused"):
                 raise ApiError(409, "conflict") from None
             raise ApiError(500, "internal_error") from None
         except StoreError:

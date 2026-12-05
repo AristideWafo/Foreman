@@ -35,7 +35,7 @@
     "type": "message",
     "data": {
       "role": "assistant",
-      "text": "Voici le plan pour Safe Eat : la structure GitLab, puis la préparation et le déploiement en staging. Rien ne s'exécute avant votre validation."
+      "text": "Voici le plan pour Safe Eat : les dépôts GitLab, puis la préparation et le déploiement en staging. Rien ne s'exécute avant votre validation."
     }
   },
   {
@@ -49,50 +49,26 @@
       "card_id": "00000000000040008000000000000003",
       "kind": "plan",
       "title": "Safe Eat : GitLab et déploiement en staging",
-      "summary": "Groupe safe-eat avec sous-groupes backend et frontend, deux dépôts depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -100,7 +76,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -108,7 +84,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -128,8 +104,8 @@
       "skills": [
         {
           "name": "gitlab-project-creation",
-          "version": 1,
-          "sha256": "sha256:0bf151f71687a768eaba0c021e66839b929471072b5052090b5ddf377746a403"
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
         },
         {
           "name": "go-backend-standard",
@@ -146,41 +122,23 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "safe-eat (groupe parent 1000)"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "backend"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "frontend"
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-api"
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-web"
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
         },
         {
-          "step": 7,
+          "step": 4,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
@@ -238,7 +196,7 @@
     "type": "message",
     "data": {
       "role": "assistant",
-      "text": "Voici le plan pour Safe Eat : la structure GitLab, puis la préparation et le déploiement en staging. Rien ne s'exécute avant votre validation."
+      "text": "Voici le plan pour Safe Eat : les dépôts GitLab, puis la préparation et le déploiement en staging. Rien ne s'exécute avant votre validation."
     }
   },
   {
@@ -252,50 +210,26 @@
       "card_id": "00000000000040008000000000000005",
       "kind": "plan",
       "title": "Safe Eat : GitLab et déploiement en staging",
-      "summary": "Groupe safe-eat avec sous-groupes backend et frontend, deux dépôts depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -303,7 +237,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -311,7 +245,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -331,8 +265,8 @@
       "skills": [
         {
           "name": "gitlab-project-creation",
-          "version": 1,
-          "sha256": "sha256:0bf151f71687a768eaba0c021e66839b929471072b5052090b5ddf377746a403"
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
         },
         {
           "name": "go-backend-standard",
@@ -349,41 +283,23 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "safe-eat (groupe parent 1000)"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "backend"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "frontend"
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-api"
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-web"
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
         },
         {
-          "step": 7,
+          "step": 4,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
@@ -409,57 +325,33 @@
     "v": 1,
     "seq": 11,
     "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
+    "turn_id": "00000000-0000-4000-8000-000000000005",
     "at": "2026-10-20T09:00:11Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000005",
       "kind": "plan",
       "title": "Safe Eat : GitLab et déploiement en staging",
-      "summary": "Groupe safe-eat avec sous-groupes backend et frontend, deux dépôts depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -467,7 +359,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -475,7 +367,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -495,8 +387,8 @@
       "skills": [
         {
           "name": "gitlab-project-creation",
-          "version": 1,
-          "sha256": "sha256:0bf151f71687a768eaba0c021e66839b929471072b5052090b5ddf377746a403"
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
         },
         {
           "name": "go-backend-standard",
@@ -513,41 +405,23 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "safe-eat (groupe parent 1000)"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "backend"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "frontend"
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-api"
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-web"
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
         },
         {
-          "step": 7,
+          "step": 4,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
@@ -562,8 +436,169 @@
     "v": 1,
     "seq": 12,
     "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
+    "turn_id": "00000000-0000-4000-8000-000000000005",
     "at": "2026-10-20T09:00:12Z",
+    "type": "card",
+    "data": {
+      "card_id": "approval-00000000000040008000000000000005",
+      "kind": "approval",
+      "plan_id": "00000000-0000-4000-8000-000000000005",
+      "plan_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+      "plan_card_id": "00000000000040008000000000000005",
+      "environment": "staging",
+      "rule_id": "R8-irreversible",
+      "missing": ["admin_approved"],
+      "approver_roles": ["team_admin", "org_admin"],
+      "requested_by": {
+        "name": "dev"
+      },
+      "status": "pending",
+      "decided_by": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 13,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000005",
+    "at": "2026-10-20T09:00:13Z",
+    "type": "card",
+    "data": {
+      "card_id": "approval-00000000000040008000000000000005",
+      "kind": "approval",
+      "plan_id": "00000000-0000-4000-8000-000000000005",
+      "plan_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+      "plan_card_id": "00000000000040008000000000000005",
+      "environment": "staging",
+      "rule_id": "R8-irreversible",
+      "missing": [],
+      "approver_roles": ["team_admin", "org_admin"],
+      "requested_by": {
+        "name": "dev"
+      },
+      "status": "approved",
+      "decided_by": {
+        "name": "admin"
+      }
+    }
+  },
+  {
+    "v": 1,
+    "seq": 14,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000006",
+    "at": "2026-10-20T09:00:14Z",
+    "type": "card",
+    "data": {
+      "card_id": "00000000000040008000000000000005",
+      "kind": "plan",
+      "title": "Safe Eat : GitLab et déploiement en staging",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
+          "status": "pending",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 2,
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
+          "status": "pending",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 3,
+          "title": "Préparer le serveur de staging",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 4,
+          "title": "Déployer avec Docker Compose",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 5,
+          "title": "Vérifier la santé du projet",
+          "status": "pending",
+          "tool": "server.healthcheck",
+          "tool_class": "read",
+          "reversibility": "not_applicable"
+        }
+      ],
+      "plan_id": "00000000-0000-4000-8000-000000000005",
+      "plan_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+      "status": "dev_approved",
+      "environment": "staging",
+      "autonomy_level": 2,
+      "stack": {
+        "backend": "go-api",
+        "frontend": "vue-web"
+      },
+      "skills": [
+        {
+          "name": "gitlab-project-creation",
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
+        },
+        {
+          "name": "go-backend-standard",
+          "version": 1,
+          "sha256": "sha256:384d3e7f9af2720ce82160d44962cb3523d8a42df6fb248a5e811407e75213d9"
+        },
+        {
+          "name": "docker-staging-deploy",
+          "version": 1,
+          "sha256": "sha256:33544267d63ab814cdaffa49fdcc96fdd9c05ccb07d211a2ec4e990d4c92a620"
+        }
+      ],
+      "expected_resources": [
+        {
+          "step": 1,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
+        },
+        {
+          "step": 2,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
+        },
+        {
+          "step": 3,
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "safe-eat"
+        },
+        {
+          "step": 4,
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "safe-eat"
+        }
+      ],
+      "approvable": false,
+      "admin_approval_required": null,
+      "invalidation": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 15,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000006",
+    "at": "2026-10-20T09:00:15Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -575,46 +610,22 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -622,7 +633,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -630,7 +641,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -650,10 +661,10 @@
   },
   {
     "v": 1,
-    "seq": 13,
+    "seq": 16,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:13Z",
+    "at": "2026-10-20T09:00:16Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -663,23 +674,23 @@
   },
   {
     "v": 1,
-    "seq": 14,
+    "seq": 17,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:14Z",
+    "at": "2026-10-20T09:00:17Z",
     "type": "execution_log",
     "data": {
       "card_id": "00000000000040008000000000000006",
       "step": 1,
-      "lines": ["groupe foreman-demo/safe-eat créé"]
+      "lines": ["dépôt safe-eat-api créé (boilerplate go-api)"]
     }
   },
   {
     "v": 1,
-    "seq": 15,
+    "seq": 18,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:15Z",
+    "at": "2026-10-20T09:00:18Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -689,10 +700,10 @@
   },
   {
     "v": 1,
-    "seq": 16,
+    "seq": 19,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:16Z",
+    "at": "2026-10-20T09:00:19Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -704,46 +715,22 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -751,7 +738,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -759,7 +746,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -777,9 +764,9 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": null
         }
       ],
@@ -788,10 +775,10 @@
   },
   {
     "v": 1,
-    "seq": 17,
+    "seq": 20,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:17Z",
+    "at": "2026-10-20T09:00:20Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -801,23 +788,23 @@
   },
   {
     "v": 1,
-    "seq": 18,
+    "seq": 21,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:18Z",
+    "at": "2026-10-20T09:00:21Z",
     "type": "execution_log",
     "data": {
       "card_id": "00000000000040008000000000000006",
       "step": 2,
-      "lines": ["groupe foreman-demo/safe-eat/backend créé"]
+      "lines": ["dépôt safe-eat-web créé (boilerplate vue-web)"]
     }
   },
   {
     "v": 1,
-    "seq": 19,
+    "seq": 22,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:19Z",
+    "at": "2026-10-20T09:00:22Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -827,10 +814,10 @@
   },
   {
     "v": 1,
-    "seq": 20,
+    "seq": 23,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:20Z",
+    "at": "2026-10-20T09:00:23Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -842,46 +829,22 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -889,7 +852,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -897,7 +860,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -915,17 +878,17 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": null
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
           "reused": null
         }
       ],
@@ -934,10 +897,10 @@
   },
   {
     "v": 1,
-    "seq": 21,
+    "seq": 24,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:21Z",
+    "at": "2026-10-20T09:00:24Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -947,23 +910,28 @@
   },
   {
     "v": 1,
-    "seq": 22,
+    "seq": 25,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:22Z",
+    "at": "2026-10-20T09:00:25Z",
     "type": "execution_log",
     "data": {
       "card_id": "00000000000040008000000000000006",
       "step": 3,
-      "lines": ["groupe foreman-demo/safe-eat/frontend créé"]
+      "lines": [
+        "PLAY [bootstrap_project] projet=safe-eat mode=apply",
+        "changed: Créer le répertoire du projet",
+        "changed: Installer le fichier Compose",
+        "changed: Créer le réseau du projet"
+      ]
     }
   },
   {
     "v": 1,
-    "seq": 23,
+    "seq": 26,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:23Z",
+    "at": "2026-10-20T09:00:26Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -973,10 +941,10 @@
   },
   {
     "v": 1,
-    "seq": 24,
+    "seq": 27,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:24Z",
+    "at": "2026-10-20T09:00:27Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -988,54 +956,30 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
-          "status": "pending",
+          "status": "succeeded",
           "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -1043,7 +987,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -1061,25 +1005,25 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": null
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
           "reused": null
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "staging/safe-eat",
+          "url": null,
           "reused": null
         }
       ],
@@ -1088,10 +1032,10 @@
   },
   {
     "v": 1,
-    "seq": 25,
+    "seq": 28,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:25Z",
+    "at": "2026-10-20T09:00:28Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -1101,23 +1045,28 @@
   },
   {
     "v": 1,
-    "seq": 26,
+    "seq": 29,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:26Z",
+    "at": "2026-10-20T09:00:29Z",
     "type": "execution_log",
     "data": {
       "card_id": "00000000000040008000000000000006",
       "step": 4,
-      "lines": ["dépôt safe-eat-api créé (boilerplate go-api)"]
+      "lines": [
+        "PLAY [deploy_compose] projet=safe-eat mode=apply",
+        "changed: Tirer les images",
+        "changed: Démarrer les services Compose",
+        "changed: Déclarer le sous-domaine dans Caddy"
+      ]
     }
   },
   {
     "v": 1,
-    "seq": 27,
+    "seq": 30,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:27Z",
+    "at": "2026-10-20T09:00:30Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -1127,10 +1076,10 @@
   },
   {
     "v": 1,
-    "seq": 28,
+    "seq": 31,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:28Z",
+    "at": "2026-10-20T09:00:31Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -1142,62 +1091,38 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
+          "title": "Préparer le serveur de staging",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
+          "title": "Déployer avec Docker Compose",
           "status": "succeeded",
-          "tool": "gitlab.create_project",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -1215,33 +1140,25 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": null
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
           "reused": null
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": null
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "staging/safe-eat",
+          "url": null,
           "reused": null
         }
       ],
@@ -1250,10 +1167,10 @@
   },
   {
     "v": 1,
-    "seq": 29,
+    "seq": 32,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:29Z",
+    "at": "2026-10-20T09:00:32Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -1263,23 +1180,23 @@
   },
   {
     "v": 1,
-    "seq": 30,
+    "seq": 33,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:30Z",
+    "at": "2026-10-20T09:00:33Z",
     "type": "execution_log",
     "data": {
       "card_id": "00000000000040008000000000000006",
       "step": 5,
-      "lines": ["dépôt safe-eat-web créé (boilerplate vue-web)"]
+      "lines": ["healthcheck : ok"]
     }
   },
   {
     "v": 1,
-    "seq": 31,
+    "seq": 34,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:31Z",
+    "at": "2026-10-20T09:00:34Z",
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -1289,10 +1206,10 @@
   },
   {
     "v": 1,
-    "seq": 32,
+    "seq": 35,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:32Z",
+    "at": "2026-10-20T09:00:35Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000006",
@@ -1304,64 +1221,40 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
+          "title": "Préparer le serveur de staging",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
+          "title": "Déployer avec Docker Compose",
           "status": "succeeded",
-          "tool": "gitlab.create_project",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
           "title": "Vérifier la santé du projet",
-          "status": "pending",
+          "status": "succeeded",
           "tool": "server.healthcheck",
           "tool_class": "read",
           "reversibility": "not_applicable"
@@ -1377,89 +1270,29 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": null
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
           "reused": null
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": null
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": null
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "staging/safe-eat",
+          "url": null,
           "reused": null
         }
       ],
       "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 33,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:33Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 6,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 34,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:34Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 6,
-      "lines": [
-        "PLAY [bootstrap_project] projet=safe-eat mode=apply",
-        "changed: Créer le répertoire du projet",
-        "changed: Installer le fichier Compose",
-        "changed: Créer le réseau du projet"
-      ]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 35,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:35Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 6,
-      "status": "succeeded"
     }
   },
   {
@@ -1474,551 +1307,27 @@
       "kind": "execution",
       "execution_id": "00000000-0000-4000-8000-000000000006",
       "plan_card_id": "00000000000040008000000000000005",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "pending",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 6,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": null
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": null
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": null
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": null
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": null
-        },
-        {
-          "step": 6,
-          "provider": "server",
-          "resource_type": "server_project",
-          "name": "staging/safe-eat",
-          "url": null,
-          "reused": null
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 37,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:37Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 7,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 38,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:38Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 7,
-      "lines": [
-        "PLAY [deploy_compose] projet=safe-eat mode=apply",
-        "changed: Tirer les images",
-        "changed: Démarrer les services Compose",
-        "changed: Déclarer le sous-domaine dans Caddy"
-      ]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 39,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:39Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 7,
-      "status": "succeeded"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 40,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:40Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000006",
-      "plan_card_id": "00000000000040008000000000000005",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "pending",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 7,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": null
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": null
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": null
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": null
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": null
-        },
-        {
-          "step": 6,
-          "provider": "server",
-          "resource_type": "server_project",
-          "name": "staging/safe-eat",
-          "url": null,
-          "reused": null
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 41,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:41Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 8,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 42,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:42Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 8,
-      "lines": ["healthcheck : ok"]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 43,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:43Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "step": 8,
-      "status": "succeeded"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 44,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:44Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000006",
-      "plan_card_id": "00000000000040008000000000000005",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "succeeded",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 8,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": null
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": null
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": null
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": null
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": null
-        },
-        {
-          "step": 6,
-          "provider": "server",
-          "resource_type": "server_project",
-          "name": "staging/safe-eat",
-          "url": null,
-          "reused": null
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 45,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000006",
-    "at": "2026-10-20T09:00:45Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000006",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000006",
-      "plan_card_id": "00000000000040008000000000000005",
       "state": "succeeded",
       "autonomy_level": 2,
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "succeeded",
           "tool": "server.apply_playbook",
@@ -2026,7 +1335,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "succeeded",
           "tool": "server.apply_playbook",
@@ -2034,7 +1343,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "succeeded",
           "tool": "server.healthcheck",
@@ -2043,7 +1352,7 @@
         }
       ],
       "budget": {
-        "tool_calls_used": 8,
+        "tool_calls_used": 5,
         "tool_calls_max": 60,
         "elapsed_s": 0,
         "max_minutes": 30
@@ -2052,45 +1361,21 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": null
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
           "reused": null
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": null
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": null
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": null
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "staging/safe-eat",
@@ -2099,27 +1384,15 @@
         }
       ],
       "result": {
-        "summary": "8 étapes réussies sur 8 en staging.",
+        "summary": "5 étapes réussies sur 5 en staging.",
         "links": [
           {
-            "label": "gitlab_group 2000",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat"
-          },
-          {
-            "label": "gitlab_group 2001",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend"
-          },
-          {
-            "label": "gitlab_group 2002",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend"
-          },
-          {
             "label": "gitlab_project 5000",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api"
+            "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api"
           },
           {
             "label": "gitlab_project 5001",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web"
+            "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web"
           }
         ]
       }
@@ -2127,59 +1400,35 @@
   },
   {
     "v": 1,
-    "seq": 46,
+    "seq": 37,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000003",
-    "at": "2026-10-20T09:00:46Z",
+    "at": "2026-10-20T09:00:37Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000003",
       "kind": "plan",
       "title": "Safe Eat : GitLab et déploiement en staging",
-      "summary": "Groupe safe-eat avec sous-groupes backend et frontend, deux dépôts depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2187,7 +1436,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2195,7 +1444,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -2215,8 +1464,8 @@
       "skills": [
         {
           "name": "gitlab-project-creation",
-          "version": 1,
-          "sha256": "sha256:0bf151f71687a768eaba0c021e66839b929471072b5052090b5ddf377746a403"
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
         },
         {
           "name": "go-backend-standard",
@@ -2233,41 +1482,23 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "safe-eat (groupe parent 1000)"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "backend"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "frontend"
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-api"
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-web"
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
         },
         {
-          "step": 7,
+          "step": 4,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
@@ -2278,10 +1509,6 @@
       "invalidation": {
         "reason": "project_changed",
         "changes": [
-          {
-            "kind": "registry",
-            "name": "gitlab_group"
-          },
           {
             "kind": "registry",
             "name": "gitlab_project"
@@ -2296,10 +1523,10 @@
   },
   {
     "v": 1,
-    "seq": 47,
+    "seq": 38,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000007",
-    "at": "2026-10-20T09:00:47Z",
+    "at": "2026-10-20T09:00:38Z",
     "type": "message",
     "data": {
       "role": "user",
@@ -2312,10 +1539,10 @@
   },
   {
     "v": 1,
-    "seq": 48,
+    "seq": 39,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000007",
-    "at": "2026-10-20T09:00:48Z",
+    "at": "2026-10-20T09:00:39Z",
     "type": "turn_status",
     "data": {
       "status": "running"
@@ -2323,71 +1550,47 @@
   },
   {
     "v": 1,
-    "seq": 49,
+    "seq": 40,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000007",
-    "at": "2026-10-20T09:00:49Z",
+    "at": "2026-10-20T09:00:40Z",
     "type": "message",
     "data": {
       "role": "assistant",
-      "text": "Voici le plan pour Safe Eat : la structure GitLab, puis la préparation et le déploiement en staging. Rien ne s'exécute avant votre validation."
+      "text": "Voici le plan pour Safe Eat : les dépôts GitLab, puis la préparation et le déploiement en staging. Rien ne s'exécute avant votre validation."
     }
   },
   {
     "v": 1,
-    "seq": 50,
+    "seq": 41,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000007",
-    "at": "2026-10-20T09:00:50Z",
+    "at": "2026-10-20T09:00:41Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000008",
       "kind": "plan",
       "title": "Safe Eat : GitLab et déploiement en staging",
-      "summary": "Groupe safe-eat avec sous-groupes backend et frontend, deux dépôts depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2395,7 +1598,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2403,7 +1606,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -2423,8 +1626,8 @@
       "skills": [
         {
           "name": "gitlab-project-creation",
-          "version": 1,
-          "sha256": "sha256:0bf151f71687a768eaba0c021e66839b929471072b5052090b5ddf377746a403"
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
         },
         {
           "name": "go-backend-standard",
@@ -2441,41 +1644,23 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "safe-eat (groupe parent 1000)"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "backend"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "frontend"
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-api"
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-web"
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
         },
         {
-          "step": 7,
+          "step": 4,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
@@ -2488,10 +1673,10 @@
   },
   {
     "v": 1,
-    "seq": 51,
+    "seq": 42,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000007",
-    "at": "2026-10-20T09:00:51Z",
+    "at": "2026-10-20T09:00:42Z",
     "type": "turn_status",
     "data": {
       "status": "completed"
@@ -2499,59 +1684,35 @@
   },
   {
     "v": 1,
-    "seq": 52,
+    "seq": 43,
     "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:00:52Z",
+    "turn_id": "00000000-0000-4000-8000-000000000008",
+    "at": "2026-10-20T09:00:43Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000008",
       "kind": "plan",
       "title": "Safe Eat : GitLab et déploiement en staging",
-      "summary": "Groupe safe-eat avec sous-groupes backend et frontend, deux dépôts depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2559,7 +1720,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2567,7 +1728,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -2587,8 +1748,8 @@
       "skills": [
         {
           "name": "gitlab-project-creation",
-          "version": 1,
-          "sha256": "sha256:0bf151f71687a768eaba0c021e66839b929471072b5052090b5ddf377746a403"
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
         },
         {
           "name": "go-backend-standard",
@@ -2605,41 +1766,23 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "safe-eat (groupe parent 1000)"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "backend"
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "frontend"
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-api"
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "safe-eat-web"
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
         },
         {
-          "step": 7,
+          "step": 4,
           "provider": "server",
           "resource_type": "server_project",
           "name": "safe-eat"
@@ -2652,10 +1795,171 @@
   },
   {
     "v": 1,
-    "seq": 53,
+    "seq": 44,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000008",
+    "at": "2026-10-20T09:00:44Z",
+    "type": "card",
+    "data": {
+      "card_id": "approval-00000000000040008000000000000008",
+      "kind": "approval",
+      "plan_id": "00000000-0000-4000-8000-000000000008",
+      "plan_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+      "plan_card_id": "00000000000040008000000000000008",
+      "environment": "staging",
+      "rule_id": "R8-irreversible",
+      "missing": ["admin_approved"],
+      "approver_roles": ["team_admin", "org_admin"],
+      "requested_by": {
+        "name": "dev"
+      },
+      "status": "pending",
+      "decided_by": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 45,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000008",
+    "at": "2026-10-20T09:00:45Z",
+    "type": "card",
+    "data": {
+      "card_id": "approval-00000000000040008000000000000008",
+      "kind": "approval",
+      "plan_id": "00000000-0000-4000-8000-000000000008",
+      "plan_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+      "plan_card_id": "00000000000040008000000000000008",
+      "environment": "staging",
+      "rule_id": "R8-irreversible",
+      "missing": [],
+      "approver_roles": ["team_admin", "org_admin"],
+      "requested_by": {
+        "name": "dev"
+      },
+      "status": "approved",
+      "decided_by": {
+        "name": "admin"
+      }
+    }
+  },
+  {
+    "v": 1,
+    "seq": 46,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:00:53Z",
+    "at": "2026-10-20T09:00:46Z",
+    "type": "card",
+    "data": {
+      "card_id": "00000000000040008000000000000008",
+      "kind": "plan",
+      "title": "Safe Eat : GitLab et déploiement en staging",
+      "summary": "Deux dépôts dans les groupes existants backend et frontend, depuis les boilerplates, puis préparation du serveur et déploiement Compose en staging.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
+          "status": "pending",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 2,
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
+          "status": "pending",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 3,
+          "title": "Préparer le serveur de staging",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 4,
+          "title": "Déployer avec Docker Compose",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 5,
+          "title": "Vérifier la santé du projet",
+          "status": "pending",
+          "tool": "server.healthcheck",
+          "tool_class": "read",
+          "reversibility": "not_applicable"
+        }
+      ],
+      "plan_id": "00000000-0000-4000-8000-000000000008",
+      "plan_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+      "status": "dev_approved",
+      "environment": "staging",
+      "autonomy_level": 2,
+      "stack": {
+        "backend": "go-api",
+        "frontend": "vue-web"
+      },
+      "skills": [
+        {
+          "name": "gitlab-project-creation",
+          "version": 2,
+          "sha256": "sha256:38fcf87d75b679f7f090195ec5a684677c55829e0bfd46c8f6b0b6f1fb65529d"
+        },
+        {
+          "name": "go-backend-standard",
+          "version": 1,
+          "sha256": "sha256:384d3e7f9af2720ce82160d44962cb3523d8a42df6fb248a5e811407e75213d9"
+        },
+        {
+          "name": "docker-staging-deploy",
+          "version": 1,
+          "sha256": "sha256:33544267d63ab814cdaffa49fdcc96fdd9c05ccb07d211a2ec4e990d4c92a620"
+        }
+      ],
+      "expected_resources": [
+        {
+          "step": 1,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-api (groupe parent foreman-demo/backend)"
+        },
+        {
+          "step": 2,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "safe-eat-web (groupe parent foreman-demo/frontend)"
+        },
+        {
+          "step": 3,
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "safe-eat"
+        },
+        {
+          "step": 4,
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "safe-eat"
+        }
+      ],
+      "approvable": false,
+      "admin_approval_required": null,
+      "invalidation": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 47,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000009",
+    "at": "2026-10-20T09:00:47Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000009",
@@ -2667,46 +1971,22 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "pending",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2714,7 +1994,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2722,7 +2002,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -2742,6 +2022,221 @@
   },
   {
     "v": 1,
+    "seq": 48,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000009",
+    "at": "2026-10-20T09:00:48Z",
+    "type": "execution_step",
+    "data": {
+      "card_id": "00000000000040008000000000000009",
+      "step": 1,
+      "status": "succeeded"
+    }
+  },
+  {
+    "v": 1,
+    "seq": 49,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000009",
+    "at": "2026-10-20T09:00:49Z",
+    "type": "card",
+    "data": {
+      "card_id": "00000000000040008000000000000009",
+      "kind": "execution",
+      "execution_id": "00000000-0000-4000-8000-000000000009",
+      "plan_card_id": "00000000000040008000000000000008",
+      "state": "running",
+      "autonomy_level": 2,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
+          "status": "succeeded",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 2,
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
+          "status": "pending",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 3,
+          "title": "Préparer le serveur de staging",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 4,
+          "title": "Déployer avec Docker Compose",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 5,
+          "title": "Vérifier la santé du projet",
+          "status": "pending",
+          "tool": "server.healthcheck",
+          "tool_class": "read",
+          "reversibility": "not_applicable"
+        }
+      ],
+      "budget": {
+        "tool_calls_used": 1,
+        "tool_calls_max": 60,
+        "elapsed_s": 0,
+        "max_minutes": 30
+      },
+      "resources": [
+        {
+          "step": 1,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
+          "reused": true
+        }
+      ],
+      "result": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 50,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000009",
+    "at": "2026-10-20T09:00:50Z",
+    "type": "execution_step",
+    "data": {
+      "card_id": "00000000000040008000000000000009",
+      "step": 2,
+      "status": "succeeded"
+    }
+  },
+  {
+    "v": 1,
+    "seq": 51,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000009",
+    "at": "2026-10-20T09:00:51Z",
+    "type": "card",
+    "data": {
+      "card_id": "00000000000040008000000000000009",
+      "kind": "execution",
+      "execution_id": "00000000-0000-4000-8000-000000000009",
+      "plan_card_id": "00000000000040008000000000000008",
+      "state": "running",
+      "autonomy_level": 2,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
+          "status": "succeeded",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 2,
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
+          "status": "succeeded",
+          "tool": "gitlab.create_project",
+          "tool_class": "write_registry",
+          "reversibility": "irreversible"
+        },
+        {
+          "step": 3,
+          "title": "Préparer le serveur de staging",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 4,
+          "title": "Déployer avec Docker Compose",
+          "status": "pending",
+          "tool": "server.apply_playbook",
+          "tool_class": "write_registry",
+          "reversibility": "compensable"
+        },
+        {
+          "step": 5,
+          "title": "Vérifier la santé du projet",
+          "status": "pending",
+          "tool": "server.healthcheck",
+          "tool_class": "read",
+          "reversibility": "not_applicable"
+        }
+      ],
+      "budget": {
+        "tool_calls_used": 2,
+        "tool_calls_max": 60,
+        "elapsed_s": 0,
+        "max_minutes": 30
+      },
+      "resources": [
+        {
+          "step": 1,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
+          "reused": true
+        },
+        {
+          "step": 2,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
+          "reused": true
+        }
+      ],
+      "result": null
+    }
+  },
+  {
+    "v": 1,
+    "seq": 52,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000009",
+    "at": "2026-10-20T09:00:52Z",
+    "type": "execution_step",
+    "data": {
+      "card_id": "00000000000040008000000000000009",
+      "step": 3,
+      "status": "running"
+    }
+  },
+  {
+    "v": 1,
+    "seq": 53,
+    "project_id": "00000000-0000-4000-8000-000000000001",
+    "turn_id": "00000000-0000-4000-8000-000000000009",
+    "at": "2026-10-20T09:00:53Z",
+    "type": "execution_log",
+    "data": {
+      "card_id": "00000000000040008000000000000009",
+      "step": 3,
+      "lines": [
+        "PLAY [bootstrap_project] projet=safe-eat mode=apply",
+        "ok: Créer le répertoire du projet",
+        "ok: Installer le fichier Compose",
+        "ok: Créer le réseau du projet"
+      ]
+    }
+  },
+  {
+    "v": 1,
     "seq": 54,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000009",
@@ -2749,7 +2244,7 @@
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000009",
-      "step": 1,
+      "step": 3,
       "status": "succeeded"
     }
   },
@@ -2770,54 +2265,30 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
+          "status": "succeeded",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
-          "status": "pending",
+          "status": "succeeded",
           "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "pending",
           "tool": "server.apply_playbook",
@@ -2825,7 +2296,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -2834,7 +2305,7 @@
         }
       ],
       "budget": {
-        "tool_calls_used": 1,
+        "tool_calls_used": 3,
         "tool_calls_max": 60,
         "elapsed_s": 0,
         "max_minutes": 30
@@ -2843,9 +2314,25 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
+          "reused": true
+        },
+        {
+          "step": 2,
+          "provider": "gitlab",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
+          "reused": true
+        },
+        {
+          "step": 3,
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "staging/safe-eat",
+          "url": null,
           "reused": true
         }
       ],
@@ -2861,7 +2348,7 @@
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000009",
-      "step": 2,
+      "step": 4,
       "status": "running"
     }
   },
@@ -2874,8 +2361,13 @@
     "type": "execution_log",
     "data": {
       "card_id": "00000000000040008000000000000009",
-      "step": 2,
-      "lines": ["groupe foreman-demo/safe-eat/backend déjà présent"]
+      "step": 4,
+      "lines": [
+        "PLAY [deploy_compose] projet=safe-eat mode=apply",
+        "ok: Tirer les images",
+        "ok: Démarrer les services Compose",
+        "ok: Déclarer le sous-domaine dans Caddy"
+      ]
     }
   },
   {
@@ -2887,7 +2379,7 @@
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000009",
-      "step": 2,
+      "step": 4,
       "status": "succeeded"
     }
   },
@@ -2908,62 +2400,38 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "pending",
-          "tool": "gitlab.create_group",
+          "title": "Préparer le serveur de staging",
+          "status": "succeeded",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
+          "title": "Déployer avec Docker Compose",
+          "status": "succeeded",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
           "title": "Vérifier la santé du projet",
           "status": "pending",
           "tool": "server.healthcheck",
@@ -2972,7 +2440,7 @@
         }
       ],
       "budget": {
-        "tool_calls_used": 2,
+        "tool_calls_used": 4,
         "tool_calls_max": 60,
         "elapsed_s": 0,
         "max_minutes": 30
@@ -2981,17 +2449,25 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": true
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
+          "reused": true
+        },
+        {
+          "step": 3,
+          "provider": "server",
+          "resource_type": "server_project",
+          "name": "staging/safe-eat",
+          "url": null,
           "reused": true
         }
       ],
@@ -3007,7 +2483,7 @@
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000009",
-      "step": 3,
+      "step": 5,
       "status": "running"
     }
   },
@@ -3020,8 +2496,8 @@
     "type": "execution_log",
     "data": {
       "card_id": "00000000000040008000000000000009",
-      "step": 3,
-      "lines": ["groupe foreman-demo/safe-eat/frontend déjà présent"]
+      "step": 5,
+      "lines": ["healthcheck : ok"]
     }
   },
   {
@@ -3033,7 +2509,7 @@
     "type": "execution_step",
     "data": {
       "card_id": "00000000000040008000000000000009",
-      "step": 3,
+      "step": 5,
       "status": "succeeded"
     }
   },
@@ -3054,380 +2530,40 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
+          "title": "Préparer le serveur de staging",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "pending",
-          "tool": "gitlab.create_project",
+          "title": "Déployer avec Docker Compose",
+          "status": "succeeded",
+          "tool": "server.apply_playbook",
           "tool_class": "write_registry",
           "reversibility": "compensable"
         },
         {
           "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
           "title": "Vérifier la santé du projet",
-          "status": "pending",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 3,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": true
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": true
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": true
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 64,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:04Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 4,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 65,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:05Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 4,
-      "lines": ["dépôt safe-eat-api déjà présent (boilerplate go-api)"]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 66,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:06Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 4,
-      "status": "succeeded"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 67,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:07Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000009",
-      "plan_card_id": "00000000000040008000000000000008",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "pending",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "pending",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 4,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": true
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": true
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": true
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": true
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 68,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:08Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 5,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 69,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:09Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 5,
-      "lines": ["dépôt safe-eat-web déjà présent (boilerplate vue-web)"]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 70,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:10Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 5,
-      "status": "succeeded"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 71,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:11Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000009",
-      "plan_card_id": "00000000000040008000000000000008",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "pending",
           "tool": "server.healthcheck",
           "tool_class": "read",
           "reversibility": "not_applicable"
@@ -3443,220 +2579,21 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": true
         },
         {
           "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": true
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": true
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": true
-        },
-        {
-          "step": 5,
           "provider": "gitlab",
           "resource_type": "gitlab_project",
           "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": true
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 72,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:12Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 6,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 73,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:13Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 6,
-      "lines": [
-        "PLAY [bootstrap_project] projet=safe-eat mode=apply",
-        "ok: Créer le répertoire du projet",
-        "ok: Installer le fichier Compose",
-        "ok: Créer le réseau du projet"
-      ]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 74,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:14Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 6,
-      "status": "succeeded"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 75,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:15Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000009",
-      "plan_card_id": "00000000000040008000000000000008",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "pending",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "pending",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 6,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": true
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
           "reused": true
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": true
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": true
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": true
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "staging/safe-eat",
@@ -3669,371 +2606,10 @@
   },
   {
     "v": 1,
-    "seq": 76,
+    "seq": 64,
     "project_id": "00000000-0000-4000-8000-000000000001",
     "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:16Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 7,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 77,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:17Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 7,
-      "lines": [
-        "PLAY [deploy_compose] projet=safe-eat mode=apply",
-        "ok: Tirer les images",
-        "ok: Démarrer les services Compose",
-        "ok: Déclarer le sous-domaine dans Caddy"
-      ]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 78,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:18Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 7,
-      "status": "succeeded"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 79,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:19Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000009",
-      "plan_card_id": "00000000000040008000000000000008",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "pending",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 7,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": true
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": true
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": true
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": true
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": true
-        },
-        {
-          "step": 6,
-          "provider": "server",
-          "resource_type": "server_project",
-          "name": "staging/safe-eat",
-          "url": null,
-          "reused": true
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 80,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:20Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 8,
-      "status": "running"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 81,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:21Z",
-    "type": "execution_log",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 8,
-      "lines": ["healthcheck : ok"]
-    }
-  },
-  {
-    "v": 1,
-    "seq": 82,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:22Z",
-    "type": "execution_step",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "step": 8,
-      "status": "succeeded"
-    }
-  },
-  {
-    "v": 1,
-    "seq": 83,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:23Z",
-    "type": "card",
-    "data": {
-      "card_id": "00000000000040008000000000000009",
-      "kind": "execution",
-      "execution_id": "00000000-0000-4000-8000-000000000009",
-      "plan_card_id": "00000000000040008000000000000008",
-      "state": "running",
-      "autonomy_level": 2,
-      "steps": [
-        {
-          "step": 1,
-          "title": "Créer le groupe safe-eat",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 2,
-          "title": "Créer le sous-groupe backend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
-          "title": "Préparer le serveur de staging",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 7,
-          "title": "Déployer avec Docker Compose",
-          "status": "succeeded",
-          "tool": "server.apply_playbook",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 8,
-          "title": "Vérifier la santé du projet",
-          "status": "succeeded",
-          "tool": "server.healthcheck",
-          "tool_class": "read",
-          "reversibility": "not_applicable"
-        }
-      ],
-      "budget": {
-        "tool_calls_used": 8,
-        "tool_calls_max": 60,
-        "elapsed_s": 0,
-        "max_minutes": 30
-      },
-      "resources": [
-        {
-          "step": 1,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
-          "reused": true
-        },
-        {
-          "step": 2,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
-          "reused": true
-        },
-        {
-          "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": true
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": true
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": true
-        },
-        {
-          "step": 6,
-          "provider": "server",
-          "resource_type": "server_project",
-          "name": "staging/safe-eat",
-          "url": null,
-          "reused": true
-        }
-      ],
-      "result": null
-    }
-  },
-  {
-    "v": 1,
-    "seq": 84,
-    "project_id": "00000000-0000-4000-8000-000000000001",
-    "turn_id": "00000000-0000-4000-8000-000000000009",
-    "at": "2026-10-20T09:01:24Z",
+    "at": "2026-10-20T09:01:04Z",
     "type": "card",
     "data": {
       "card_id": "00000000000040008000000000000009",
@@ -4045,46 +2621,22 @@
       "steps": [
         {
           "step": 1,
-          "title": "Créer le groupe safe-eat",
+          "title": "Créer le dépôt safe-eat-api dans foreman-demo/backend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 2,
-          "title": "Créer le sous-groupe backend",
+          "title": "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
           "status": "succeeded",
-          "tool": "gitlab.create_group",
+          "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "irreversible"
         },
         {
           "step": 3,
-          "title": "Créer le sous-groupe frontend",
-          "status": "succeeded",
-          "tool": "gitlab.create_group",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 4,
-          "title": "Créer le dépôt safe-eat-api",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 5,
-          "title": "Créer le dépôt safe-eat-web",
-          "status": "succeeded",
-          "tool": "gitlab.create_project",
-          "tool_class": "write_registry",
-          "reversibility": "compensable"
-        },
-        {
-          "step": 6,
           "title": "Préparer le serveur de staging",
           "status": "succeeded",
           "tool": "server.apply_playbook",
@@ -4092,7 +2644,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 7,
+          "step": 4,
           "title": "Déployer avec Docker Compose",
           "status": "succeeded",
           "tool": "server.apply_playbook",
@@ -4100,7 +2652,7 @@
           "reversibility": "compensable"
         },
         {
-          "step": 8,
+          "step": 5,
           "title": "Vérifier la santé du projet",
           "status": "succeeded",
           "tool": "server.healthcheck",
@@ -4109,7 +2661,7 @@
         }
       ],
       "budget": {
-        "tool_calls_used": 8,
+        "tool_calls_used": 5,
         "tool_calls_max": 60,
         "elapsed_s": 0,
         "max_minutes": 30
@@ -4118,45 +2670,21 @@
         {
           "step": 1,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat",
+          "resource_type": "gitlab_project",
+          "name": "5000",
+          "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api",
           "reused": true
         },
         {
           "step": 2,
           "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend",
+          "resource_type": "gitlab_project",
+          "name": "5001",
+          "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web",
           "reused": true
         },
         {
           "step": 3,
-          "provider": "gitlab",
-          "resource_type": "gitlab_group",
-          "name": "2002",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend",
-          "reused": true
-        },
-        {
-          "step": 4,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5000",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api",
-          "reused": true
-        },
-        {
-          "step": 5,
-          "provider": "gitlab",
-          "resource_type": "gitlab_project",
-          "name": "5001",
-          "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web",
-          "reused": true
-        },
-        {
-          "step": 6,
           "provider": "server",
           "resource_type": "server_project",
           "name": "staging/safe-eat",
@@ -4165,27 +2693,15 @@
         }
       ],
       "result": {
-        "summary": "8 étapes réussies sur 8 en staging. 6 ressources déjà présentes, aucune créée.",
+        "summary": "5 étapes réussies sur 5 en staging. 3 ressources déjà présentes, aucune créée.",
         "links": [
           {
-            "label": "gitlab_group 2000",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat"
-          },
-          {
-            "label": "gitlab_group 2001",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend"
-          },
-          {
-            "label": "gitlab_group 2002",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend"
-          },
-          {
             "label": "gitlab_project 5000",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/backend/safe-eat-api"
+            "url": "https://gitlab.example.org/foreman-demo/backend/safe-eat-api"
           },
           {
             "label": "gitlab_project 5001",
-            "url": "https://gitlab.example.org/foreman-demo/safe-eat/frontend/safe-eat-web"
+            "url": "https://gitlab.example.org/foreman-demo/frontend/safe-eat-web"
           }
         ]
       }

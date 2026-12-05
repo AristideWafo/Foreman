@@ -160,7 +160,7 @@ async def test_reads_go_through_the_gateway_a_denial_is_an_error_and_data_stays_
     # Les écritures ne sont jamais des outils du modèle ; elles sont décrites dans le prompt.
     names = {t["name"] for t in model.requests[0]["tools"]} - {"propose_plan", "ask_user"}
     assert "gitlab__list_groups" in names and not any("create_" in n for n in names)
-    assert "gitlab.create_group(" in model.requests[0]["system"]
+    assert "gitlab.create_project(" in model.requests[0]["system"]
     # Résultats en blocs `toolResult` (jamais en texte), enveloppe non fiable, masqués.
     results = model.requests[1]["messages"][-1]["content"]
     ok, denied = (r["toolResult"] for r in results)

@@ -140,22 +140,31 @@ class OAuthClient:
         # shortcut: en mémoire du processus (un seul worker web) ; à persister s'il y en a plus.
         self.setup_error: OAuthSetupError | None = None
 
-    async def bearer(self) -> SecretStr:
+    async def bearer(self, *, rejected: SecretStr | None = None) -> SecretStr:
         bundle = await self._bundle()
-        if self._fresh(bundle):
+        if self._usable(bundle, rejected):
             return SecretStr(bundle["access_token"])
         # Un seul rafraîchissement à la fois par processus (une seule connexion de verrou).
         # Le fournisseur invalide l'ancien jeton de rafraîchissement dès sa réponse : une
         # annulation de l'appelant ne doit pas interrompre l'échange avant l'écriture.
         task = self._refreshing
         if task is None or task.done():
-            task = self._refreshing = asyncio.create_task(self._refresh())
+            task = self._refreshing = asyncio.create_task(self._refresh(rejected))
             task.add_done_callback(_retrieve)
         return await asyncio.shield(task)
+
+    async def reject(self, token: SecretStr) -> None:
+        async with self._locked() as hold:
+            bundle = await self._bundle()
+            if bundle["access_token"] != token.get_secret_value():
+                return  # déjà remplacé : rien à conclure de ce refus
+            hold.reschedule(None)
+            await _to_completion(self._revoked_by_provider())
 
     async def authorize_url(
         self, *, session_hash: str, user_id: UUID, record: Record | None = None
     ) -> str:
+        self.setup_error = None  # un nouvel essai efface l'échec précédent
         try:
             endpoints = await discover(self._declaration, self._transport)
             client = await self._ensure_client(endpoints, str(user_id), record)
@@ -163,7 +172,6 @@ class OAuthClient:
             if exc.code in get_args(OAuthSetupError):
                 self.setup_error = exc.code  # type: ignore[assignment]
             raise
-        self.setup_error = None
         state, verifier = random.token_urlsafe(32), random.token_urlsafe(64)
         pending = {
             "session_hash": session_hash,
@@ -195,6 +203,7 @@ class OAuthClient:
         user_id: UUID,
         record: Record | None = None,
     ) -> None:
+        self.setup_error = None
         pending = await self._consume(state)
         expected = (session_hash, str(user_id), self._connector)
         found = tuple(pending.get(k) for k in ("session_hash", "user_id", "connector"))
@@ -230,9 +239,9 @@ class OAuthClient:
         except Exception:  # pas de jeton actif chez le fournisseur sans connexion enregistrée
             await self._revoke(bundle, client)
             raise
-        self.setup_error = None
 
     async def disconnect(self, *, record: Record | None = None) -> None:
+        self.setup_error = None
         bundle: Json | None = None
         client: Registration | None = None
         try:
@@ -250,17 +259,19 @@ class OAuthClient:
                     log.warning("oauth_revoke_skipped connector=%s", self._connector)
                 else:
                     await self._revoke(bundle, client)
-        self.setup_error = None
 
     # --- Interne -------------------------------------------------------------------------------
 
-    def _fresh(self, bundle: Json) -> bool:
+    def _usable(self, bundle: Json, rejected: SecretStr | None) -> bool:
+        """Loin de l'échéance, et pas le jeton que le serveur vient de refuser."""
+        if rejected is not None and bundle["access_token"] == rejected.get_secret_value():
+            return False
         return bool(bundle["expires_at"] - self._clock() >= REFRESH_MARGIN_S)
 
-    async def _refresh(self) -> SecretStr:
+    async def _refresh(self, rejected: SecretStr | None) -> SecretStr:
         async with self._locked() as hold:
             bundle = await self._bundle()  # relu : un autre appelant a pu rafraîchir
-            if self._fresh(bundle):
+            if self._usable(bundle, rejected):
                 return SecretStr(bundle["access_token"])
             try:
                 client = await self._client()

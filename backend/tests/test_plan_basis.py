@@ -10,25 +10,20 @@ from foreman.core.approval import ApprovalService, approval_card_id
 from foreman.core.identity import Principal
 from foreman.core.planning import Draft, DraftStep, Planner
 from foreman.core.store import DEV_USER_ID, ApprovalRefused, Approved, AwaitingAdmin, ResourceRecord
-from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
-from support import ADMIN_PRINCIPAL, dev_members
+from support import ADMIN_PRINCIPAL, dev_members, mechanics_catalog, repository
 
 ADMIN = Principal(user_id=uuid4(), name="admin", role="team_admin")
 DRAFT = Draft(
     title="Groupe",
     summary="Un groupe",
     environment="production",
-    steps=[
-        DraftStep(
-            "Racine", "gitlab.create_group", {"parent_group_id": 1000, "name": "A", "path": "aa"}
-        )
-    ],
+    steps=[DraftStep("Racine", "gitlab.create_project", repository("aa"))],
 )
 
 
 async def setup(catalog_changed: bool = False):
-    catalog = load_catalog(environment="staging")
+    catalog = mechanics_catalog()
     projects = InMemoryProjectStore()
     state, stores = in_memory_stores(projects=projects)
     events, project = InMemoryEventLog(), (await projects.create("p")).id

@@ -70,9 +70,15 @@ from foreman.infra.in_memory import (
     in_memory_stores,
 )
 from foreman.integrations.dns.simulated import SimulatedDns
-from foreman.integrations.gitlab.simulated import SimulatedGitLab
+from foreman.integrations.gitlab.simulated import (
+    BACKEND_GROUP_ID,
+    FOREIGN_GROUP_ID,
+    FRONTEND_GROUP_ID,
+    ROOT_GROUP_ID,
+    SimulatedGitLab,
+)
 from foreman.integrations.server.simulated import SimulatedServer
-from support import dev_members, make_planner
+from support import dev_members, make_planner, mechanics_catalog
 
 CATALOG_ROOT = Path(__file__).resolve().parents[2] / "catalog"
 FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
@@ -106,7 +112,7 @@ class LeakyAdapter:
         self, tool: str, params: Mapping[str, JsonValue], idempotency_key: str
     ) -> AdapterResult:
         output: dict[str, JsonValue] = {
-            "group_id": 2000,
+            "project_id": 2000,
             "web_url": f"https://oauth2:{SECRET_TOKEN}@gitlab.example.org/foreman-demo/safe-eat?t=1",
             "owner_email": "dev@example.org",  # champ déclaré `redact` par le test
             "api_token": "valeur-ordinaire",  # masquée par le NOM du champ, pas par motif
@@ -118,14 +124,15 @@ class LeakyAdapter:
 
 
 class BigAdapter:
-    """Crée le groupe 2000 mais renvoie une sortie bien trop grande."""
+    """Crée le dépôt 2000 mais renvoie une sortie bien trop grande."""
 
     async def execute(
         self, tool: str, params: Mapping[str, JsonValue], idempotency_key: str
     ) -> AdapterResult:
         blob: list[JsonValue] = [f"enregistrement-{i}" for i in range(2000)]
         return AdapterResult(
-            output={"group_id": 2000, "web_url": "https://g.example/x", "dump": blob}, created=True
+            output={"project_id": 2000, "web_url": "https://g.example/x", "dump": blob},
+            created=True,
         )
 
 
@@ -144,7 +151,7 @@ class GatedAdapter:
         self.entered.set()
         await self.release.wait()
         return AdapterResult(
-            output={"group_id": 2000, "web_url": "https://g.example/x"}, created=True
+            output={"project_id": 2000, "web_url": "https://g.example/x"}, created=True
         )
 
 
@@ -242,11 +249,14 @@ class ManualClock:
 # --- Banc -------------------------------------------------------------------------------------
 
 
-def group_step(seq: int, parent: JsonValue, path: str) -> Step:
+BACKEND = BACKEND_GROUP_ID  # un groupe du référentiel `gitlab-groups`
+
+
+def project_step(seq: int, parent: JsonValue, path: str) -> Step:
     return {
         "seq": seq,
-        "tool": "gitlab.create_group",
-        "params": {"parent_group_id": parent, "name": path.title(), "path": path},
+        "tool": "gitlab.create_project",
+        "params": {"parent_group_id": parent, "name": path, "path": path, "boilerplate": "go-api"},
         "idempotency_key": f"k-{seq}-{path}",
     }
 
@@ -275,7 +285,7 @@ def health_step(seq: int) -> Step:
     }
 
 
-FROM_STEP_1: dict[str, JsonValue] = {"$from": {"step": 1, "field": "group_id"}}
+FROM_STEP_1: dict[str, JsonValue] = {"$from": {"step": 1, "field": "web_url"}}
 
 
 @dataclass
@@ -297,23 +307,24 @@ def make_world(
     audit: Callable[[Any], Any] | None = None,
     members: MemberStore | None = None,
 ) -> World:
-    catalog = catalog or load_catalog(CATALOG_ROOT, environment="staging")
+    catalog = catalog or base_catalog()
     projects = InMemoryProjectStore()
     state, stores = in_memory_stores(projects=projects)
     if registry is not None:
         stores = replace(stores, registry=registry)  # type: ignore[type-var]
     if audit is not None:
         stores = replace(stores, audit=audit(stores.audit))
-    gitlab_counter = CountingAdapter(
-        gitlab or SimulatedGitLab.from_referentiel(catalog.referentiels["gitlab-groups"].data)
-    )
+    gitlab_counter = CountingAdapter(gitlab or SimulatedGitLab())
     server_counter = CountingAdapter(SimulatedServer())
     dns = SimulatedDns.from_referentiel(catalog.referentiels["infra-staging"].data)
     options: dict[str, Any] = {} if clock is None else {"clock": clock}
     gateway = ToolGateway(
         catalog=catalog,
         stores=stores,
+        # Les outils GitLab sont `mcp` ; l'entrée `rest` sert aux tests qui forcent ce backend
+        # pour voir une sortie brute (sans projection sur `output:`).
         adapters={"gitlab": gitlab_counter, "server": server_counter, "dns": dns},
+        mcp_adapters={"gitlab": gitlab_counter},
         members=members or dev_members(),
         **options,
     )
@@ -417,8 +428,12 @@ def with_policy(catalog: Catalog, **updates: object) -> Catalog:
     return replace(catalog, policy=catalog.policy.model_copy(update=updates))
 
 
-def base_catalog() -> Catalog:
+def real_catalog() -> Catalog:
     return load_catalog(CATALOG_ROOT, environment="staging")
+
+
+def base_catalog() -> Catalog:
+    return mechanics_catalog(CATALOG_ROOT)
 
 
 # --- 1. Refus : adaptateur non appelé, une seule ligne d'audit « denied » ---------------------
@@ -433,26 +448,26 @@ class Refusal:
 
 
 Scenario = Callable[[], Awaitable[tuple[World, Refusal]]]
-ONE_GROUP = [group_step(1, 1000, "safe-eat")]
+ONE_PROJECT = [project_step(1, BACKEND, "safe-eat")]
 
 
 async def unknown_property() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     params = {**call_for(started).params, "force": True}
     return world, Refusal(call_for(started, params=params), "invalid_params")
 
 
 async def call_differs_from_the_step() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     other = {**call_for(started).params, "path": "autre-chemin"}
     return world, Refusal(call_for(started, params=other), "call_differs_from_step")
 
 
 async def key_differs_from_the_step() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     return world, Refusal(call_for(started, idempotency_key="autre-cle"), "call_differs_from_step")
 
 
@@ -474,24 +489,24 @@ async def tool_differs_from_the_step() -> tuple[World, Refusal]:
 
 async def reference_has_no_value() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(
-        world, [group_step(1, 1000, "safe-eat"), group_step(2, FROM_STEP_1, "xx")]
-    )
-    await succeed(world, started, 1, {})  # l'étape 1 n'a produit aucun `group_id`
+    second = project_step(2, BACKEND, "xx")
+    second["params"] = {**second["params"], "name": FROM_STEP_1}  # type: ignore[dict-item]
+    started = await start(world, [project_step(1, BACKEND, "safe-eat"), second])
+    await succeed(world, started, 1, {})  # l'étape 1 n'a produit aucune `web_url`
     await world.stores.executions.reserve_idempotency(started.lease, 2)
-    params = {"parent_group_id": 2000, "name": "Xx", "path": "xx"}
+    params = {**second["params"], "name": "inventé"}  # type: ignore[dict-item]
     return world, Refusal(call_for(started, 2, params=params), "call_differs_from_step")
 
 
 async def hash_differs_from_the_plan() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     return world, Refusal(call_for(started, plan_hash="sha256:" + "0" * 64), "plan_hash_mismatch")
 
 
 async def plan_is_not_approved() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     entry = world.state.plans[started.plan.id]
     entry.record = replace(entry.record, status="invalidated")
     return world, Refusal(call_for(started), "plan_not_approved")
@@ -499,48 +514,50 @@ async def plan_is_not_approved() -> tuple[World, Refusal]:
 
 async def execution_of_another_project() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     stranger = (await world.projects.create("autre")).id
     return world, Refusal(call_for(started, project_id=stranger), "unknown_context")
 
 
 async def execution_is_finished() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     await world.stores.executions.finish(started.lease, "blocked")
     return world, Refusal(call_for(started), "unknown_context")
 
 
 async def unknown_tool() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     return world, Refusal(call_for(started, tool="shell.run"), "unknown_tool")
 
 
 async def lease_is_not_the_callers() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     return world, Refusal(call_for(started, lease_epoch=started.lease.epoch + 1), "stale_lease")
 
 
 async def succeeded_step_is_replayed() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP)
-    await succeed(world, started, 1, {"group_id": 2000})
+    started = await start(world, ONE_PROJECT)
+    await succeed(world, started, 1, {"project_id": 2000})
     return world, Refusal(call_for(started), "step_not_ready")
 
 
 async def previous_step_is_pending() -> tuple[World, Refusal]:
     world = make_world()
     started = await start(
-        world, [group_step(1, 1000, "safe-eat"), group_step(2, 1000, "autre")], reserve=(1, 2)
+        world,
+        [project_step(1, BACKEND, "safe-eat"), project_step(2, BACKEND, "autre")],
+        reserve=(1, 2),
     )
     return world, Refusal(call_for(started, 2), "step_not_ready")
 
 
 async def step_was_never_reserved() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP, reserve=())
+    started = await start(world, ONE_PROJECT, reserve=())
     return world, Refusal(call_for(started), "step_not_ready")
 
 
@@ -553,17 +570,17 @@ async def environment_differs_from_the_plan() -> tuple[World, Refusal]:
     return world, Refusal(call_for(started), "environment_mismatch")
 
 
-async def parent_belongs_to_another_project() -> tuple[World, Refusal]:
+async def parent_is_outside_the_referential() -> tuple[World, Refusal]:
+    """Le groupe `legacy` existe sur GitLab mais pas au référentiel : refus AVANT tout appel."""
     world = make_world()
-    await register(world, ONE_GROUP, NewResource("gitlab", "gitlab_group", "2000"))
-    started = await start(world, [group_step(1, 2000, "backend")])
+    started = await start(world, [project_step(1, FOREIGN_GROUP_ID, "backend")])
     return world, Refusal(call_for(started), "scope_violation")
 
 
-async def parent_is_not_a_positive_group_id() -> tuple[World, Refusal]:
-    # GitLab : plus de racine fixe, tout groupe est permis (Owner vérifié par l'adaptateur) ; 0 non.
+async def parent_is_the_root_of_the_referential_groups() -> tuple[World, Refusal]:
+    """Fermé : ni la racine ni un ancêtre d'un groupe du référentiel ne sont permis."""
     world = make_world()
-    started = await start(world, [group_step(1, 0, "backend")])
+    started = await start(world, [project_step(1, ROOT_GROUP_ID, "backend")])
     return world, Refusal(call_for(started), "scope_violation")
 
 
@@ -586,7 +603,7 @@ async def target_is_not_in_the_registry() -> tuple[World, Refusal]:
 
 async def production_write_without_admin_approval() -> tuple[World, Refusal]:
     world = make_world()
-    started = await start(world, ONE_GROUP, environment="production")
+    started = await start(world, ONE_PROJECT, environment="production")
     return world, Refusal(call_for(started), "approval_required")
 
 
@@ -596,7 +613,7 @@ async def level_is_capped_by_the_environment() -> tuple[World, Refusal]:
     autonomy = base.policy.autonomy.model_copy(update={"environments": {"staging": capped}})
     world = make_world(with_policy(base, autonomy=autonomy))
     started = await start(
-        world, ONE_GROUP
+        world, ONE_PROJECT
     )  # niveau 2 demandé, R6 exige 2, l'environnement plafonne à 1
     return world, Refusal(call_for(started), "policy_denied")
 
@@ -608,7 +625,7 @@ async def environment_requires_an_administrator() -> tuple[World, Refusal]:
     )
     autonomy = base.policy.autonomy.model_copy(update={"environments": {"staging": strict}})
     world = make_world(with_policy(base, autonomy=autonomy))
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     return world, Refusal(call_for(started), "approval_required")
 
 
@@ -621,7 +638,7 @@ async def requirement_cannot_be_met() -> tuple[World, Refusal]:
         for r in base.policy.rules
     ]
     world = make_world(with_policy(base, rules=rules))
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     return world, Refusal(call_for(started), "approval_required")
 
 
@@ -635,7 +652,7 @@ def tight_budget(**updates: int) -> Catalog:
 
 async def call_budget_is_spent() -> tuple[World, Refusal]:
     world = make_world(tight_budget(max_tool_calls=1))
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     await world.gateway.call(call_for(started))  # le seul appel du budget
     return world, Refusal(call_for(started), "budget_exceeded", 1, ("allow", "denied"))
 
@@ -643,7 +660,7 @@ async def call_budget_is_spent() -> tuple[World, Refusal]:
 async def time_budget_is_spent() -> tuple[World, Refusal]:
     clock = ManualClock()
     world = make_world(tight_budget(max_minutes=1), clock=clock)
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     await world.gateway.call(call_for(started))
     clock.now = 3600.0  # une heure plus tard, pour une minute de budget
     return world, Refusal(call_for(started), "budget_exceeded", 1, ("allow", "denied"))
@@ -651,14 +668,14 @@ async def time_budget_is_spent() -> tuple[World, Refusal]:
 
 async def step_retries_are_spent() -> tuple[World, Refusal]:
     world = make_world(tight_budget(max_retries_per_step=0))  # une seule tentative par étape
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     await world.gateway.call(call_for(started))
     return world, Refusal(call_for(started), "budget_exceeded", 1, ("allow", "denied"))
 
 
 async def model_cost_is_spent() -> tuple[World, Refusal]:
     world = make_world(tight_budget(max_model_cost_eur=1))
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     world.gateway.record_model_cost(started.execution_id, Decimal("1.5"))
     return world, Refusal(call_for(started), "budget_exceeded", 0, ("denied",))
 
@@ -681,8 +698,8 @@ async def model_cost_is_spent() -> tuple[World, Refusal]:
         previous_step_is_pending,
         step_was_never_reserved,
         environment_differs_from_the_plan,
-        parent_belongs_to_another_project,
-        parent_is_not_a_positive_group_id,
+        parent_is_outside_the_referential,
+        parent_is_the_root_of_the_referential_groups,
         slug_belongs_to_another_project,
         target_is_not_in_the_registry,
         production_write_without_admin_approval,
@@ -722,7 +739,7 @@ async def test_a_production_write_waits_for_the_admin_then_runs_as_the_requester
     plan = await world.stores.plans.create(
         NewPlan(
             project_id=project,
-            content={"environment": "production", "steps": ONE_GROUP},
+            content={"environment": "production", "steps": ONE_PROJECT},
             content_hash="sha256:" + "cd" * 32,
             skills_used=[],
             expires_at=FUTURE,
@@ -773,12 +790,11 @@ async def test_the_requesters_role_is_the_one_of_the_projects_team() -> None:
     dans A (il attend alors l'admin) et est refusé dans B, pour le même demandeur."""
     team_a, team_b = uuid4(), uuid4()
     members = TeamRoles({(DEV_USER_ID, team_a): "team_admin", (DEV_USER_ID, team_b): "developer"})
-    catalog = with_tool(base_catalog(), "gitlab.create_group", reversibility="irreversible")
-    world = make_world(catalog, members=members)  # type: ignore[arg-type]
+    world = make_world(real_catalog(), members=members)  # type: ignore[arg-type]
     outcomes = {}
     for team in (team_a, team_b):
         project = (await world.projects.create("p", team)).id
-        started = await start(world, ONE_GROUP, project_id=project)
+        started = await start(world, ONE_PROJECT, project_id=project)
         with pytest.raises(CallDenied) as denied:
             await world.gateway.call(call_for(started))
         outcomes[team] = denied.value.code
@@ -794,8 +810,14 @@ async def test_a_full_plan_runs_through_the_gateway_with_resolved_references() -
     réinscrit pas le projet déjà inscrit par `bootstrap_project` (sinon `DuplicateResource`)."""
     world = make_world()
     steps = [
-        group_step(1, 1000, "safe-eat"),
-        group_step(2, FROM_STEP_1, "backend"),
+        project_step(1, BACKEND, "safe-eat-api"),
+        project_step(2, FRONTEND_GROUP_ID, "safe-eat-web")
+        | {
+            "params": {
+                **project_step(2, FRONTEND_GROUP_ID, "safe-eat-web")["params"],  # type: ignore[dict-item]
+                "name": FROM_STEP_1,
+            }
+        },
         playbook_step(3, "bootstrap_project"),
         playbook_step(4, "deploy_compose"),
         health_step(5),
@@ -806,11 +828,11 @@ async def test_a_full_plan_runs_through_the_gateway_with_resolved_references() -
     await world.stores.executions.finish(started.lease, "succeeded")
 
     gitlab: Any = world.gitlab.inner
-    assert any(g.path == "backend" and g.parent_id == 2000 for g in gitlab.groups.values())
+    assert gitlab.projects[5001].name == gitlab.projects[5000].web_url  # `$from` résolu
     registered = await world.stores.registry.list_for_project(started.project_id)
     assert sorted((r.resource_type, r.external_id) for r in registered) == [
-        ("gitlab_group", "2000"),
-        ("gitlab_group", "2001"),
+        ("gitlab_project", "5000"),
+        ("gitlab_project", "5001"),
         ("server_project", "staging/safe-eat"),
     ]
     audit = await world.stores.audit.list_for_project(started.project_id)
@@ -822,9 +844,11 @@ async def test_a_full_plan_runs_through_the_gateway_with_resolved_references() -
 
 
 async def test_an_allowed_call_returns_masked_and_truncated_output() -> None:
-    catalog = with_tool(base_catalog(), "gitlab.create_group", redact=["owner_email"])
+    catalog = with_tool(
+        base_catalog(), "gitlab.create_project", backend="rest", redact=["owner_email"]
+    )
     world = make_world(catalog, gitlab=LeakyAdapter())
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
 
     result = await world.gateway.call(call_for(started))
 
@@ -839,7 +863,10 @@ async def test_an_allowed_call_returns_masked_and_truncated_output() -> None:
     # L'URL de la ressource perd ses identifiants et ses paramètres.
     assert result.resources == (
         NewResource(
-            "gitlab", "gitlab_group", "2000", "https://gitlab.example.org/foreman-demo/safe-eat"
+            "gitlab",
+            "gitlab_project",
+            "2000",
+            "https://gitlab.example.org/foreman-demo/safe-eat",
         ),
     )
     # La décision est auditée avant l'exécution ; le résultat s'écrit avec l'étape.
@@ -863,18 +890,15 @@ class KeyRecorder:
 
 async def test_a_durable_adapter_keeps_its_key_unchanged_in_a_mixed_configuration() -> None:
     world = make_world()
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     durable = KeyRecorder(world.gitlab)
     amnesic = SimulatedServer()
     amnesic.epoch = "7"
     gateway = ToolGateway(
         catalog=world.catalog,
         stores=world.stores,
-        adapters={
-            "gitlab": durable,
-            "server": amnesic,
-            "dns": world.gateway._adapters["dns"],
-        },
+        adapters={"server": amnesic, "dns": world.gateway._backends["rest"]["dns"]},
+        mcp_adapters={"gitlab": durable},
         members=dev_members(),
     )
     assert gateway.idempotency_scope == "@server.7"  # la portée globale reste celle des faux
@@ -885,10 +909,11 @@ async def test_a_durable_adapter_keeps_its_key_unchanged_in_a_mixed_configuratio
 
 
 async def test_an_oversized_output_is_truncated_but_the_created_resource_is_kept() -> None:
-    world = make_world(gitlab=BigAdapter())
-    started = await start(world, ONE_GROUP)
+    raw = with_tool(base_catalog(), "gitlab.create_project", backend="rest")  # sans projection
+    world = make_world(raw, gitlab=BigAdapter())
+    started = await start(world, ONE_PROJECT)
     result = await world.gateway.call(call_for(started))
-    assert result.output["truncated"] is True and result.output["group_id"] == 2000
+    assert result.output["truncated"] is True and result.output["project_id"] == 2000
     assert "dump" not in result.output
     assert [r.external_id for r in result.resources] == ["2000"]
 
@@ -905,74 +930,74 @@ class Failure:
 
 
 async def adapter_times_out() -> Failure:
-    catalog = with_tool(base_catalog(), "gitlab.create_group", timeout_s=0.05)
+    catalog = with_tool(base_catalog(), "gitlab.create_project", timeout_s=0.05)
     world = make_world(catalog, gitlab=SlowAdapter())
-    return Failure(world, await start(world, ONE_GROUP), "timeout", ("allow", "error"))
+    return Failure(world, await start(world, ONE_PROJECT), "timeout", ("allow", "error"))
 
 
 async def adapter_raises_a_secret() -> Failure:
     world = make_world(gitlab=DefectiveAdapter())
-    return Failure(world, await start(world, ONE_GROUP), "adapter_defect", ("allow", "error"))
+    return Failure(world, await start(world, ONE_PROJECT), "adapter_defect", ("allow", "error"))
 
 
 async def adapter_meets_a_foreign_resource() -> Failure:
     world = make_world(gitlab=ForeignAdapter())
-    return Failure(world, await start(world, ONE_GROUP), "foreign_resource", ("allow", "error"))
+    return Failure(world, await start(world, ONE_PROJECT), "foreign_resource", ("allow", "error"))
 
 
 async def adapter_returns_a_set() -> Failure:
-    world = make_world(gitlab=MalformedAdapter({"group_id": {1, 2}}, []))
-    return Failure(world, await start(world, ONE_GROUP), "invalid_output", ("allow", "error"))
+    world = make_world(gitlab=MalformedAdapter({"project_id": {1, 2}}, []))
+    return Failure(world, await start(world, ONE_PROJECT), "invalid_output", ("allow", "error"))
 
 
 async def adapter_returns_nan() -> Failure:
-    world = make_world(gitlab=MalformedAdapter({"group_id": 2000, "ratio": float("nan")}, []))
-    return Failure(world, await start(world, ONE_GROUP), "invalid_output", ("allow", "error"))
+    world = make_world(gitlab=MalformedAdapter({"project_id": 2000, "ratio": float("nan")}, []))
+    return Failure(world, await start(world, ONE_PROJECT), "invalid_output", ("allow", "error"))
 
 
 async def adapter_returns_bytes() -> Failure:
-    world = make_world(gitlab=MalformedAdapter({"group_id": b"2000"}, []))
-    return Failure(world, await start(world, ONE_GROUP), "invalid_output", ("allow", "error"))
+    world = make_world(gitlab=MalformedAdapter({"project_id": b"2000"}, []))
+    return Failure(world, await start(world, ONE_PROJECT), "invalid_output", ("allow", "error"))
 
 
 async def adapter_logs_an_integer() -> Failure:
-    world = make_world(gitlab=MalformedAdapter({"group_id": 2000}, ["ok", 42]))
-    return Failure(world, await start(world, ONE_GROUP), "invalid_output", ("allow", "error"))
+    world = make_world(gitlab=MalformedAdapter({"project_id": 2000}, ["ok", 42]))
+    return Failure(world, await start(world, ONE_PROJECT), "invalid_output", ("allow", "error"))
 
 
-async def adapter_returns_a_group_of_another_project() -> Failure:
-    """GitLab « retrouve » le groupe d'un autre projet : la ressource n'est pas adoptée."""
-    world = make_world(gitlab=MalformedAdapter({"group_id": 2000}, [], created=False))
-    await register(world, ONE_GROUP, NewResource("gitlab", "gitlab_group", "2000"))
-    return Failure(world, await start(world, ONE_GROUP), "foreign_resource", ("allow", "error"))
+async def adapter_returns_a_project_of_another_project() -> Failure:
+    """GitLab « retrouve » le dépôt d'un autre projet : la ressource n'est pas adoptée."""
+    world = make_world(gitlab=MalformedAdapter({"project_id": 2000}, [], created=False))
+    await register(world, ONE_PROJECT, NewResource("gitlab", "gitlab_project", "2000"))
+    return Failure(world, await start(world, ONE_PROJECT), "foreign_resource", ("allow", "error"))
 
 
 async def adapter_forgets_to_say_created() -> Failure:
-    world = make_world(gitlab=MalformedAdapter({"group_id": 2000}, [], created=None))
-    return Failure(world, await start(world, ONE_GROUP), "invalid_output", ("allow", "error"))
+    world = make_world(gitlab=MalformedAdapter({"project_id": 2000}, [], created=None))
+    return Failure(world, await start(world, ONE_PROJECT), "invalid_output", ("allow", "error"))
 
 
 async def registry_is_down() -> Failure:
     world = make_world(registry=ExplodingRegistry())
-    started = await start(world, ONE_GROUP)
+    started = await start(world, [playbook_step(1, "deploy_compose")])  # le registre est lu avant
     return Failure(world, started, "internal_error", ("error",))
 
 
-async def test_a_found_group_missing_from_every_registry_is_not_adopted() -> None:
-    world = make_world(gitlab=MalformedAdapter({"group_id": 2000}, [], created=False))
-    started = await start(world, ONE_GROUP)
+async def test_a_found_project_missing_from_every_registry_is_not_adopted() -> None:
+    world = make_world(gitlab=MalformedAdapter({"project_id": 2000}, [], created=False))
+    started = await start(world, ONE_PROJECT)
     with pytest.raises(CallFailed) as raised:
         await world.gateway.call(call_for(started))
     assert raised.value.code == "foreign_resource"
     assert await world.stores.registry.list_for_project(started.project_id) == []
 
 
-async def test_a_group_found_in_this_projects_registry_is_reused_without_a_new_row() -> None:
+async def test_a_project_found_in_this_projects_registry_is_reused_without_a_new_row() -> None:
     world = make_world()
-    first = await start(world, ONE_GROUP)
+    first = await start(world, ONE_PROJECT)
     await engine_step(world, first, 1)
     await world.stores.executions.finish(first.lease, "succeeded")
-    again = [{**group_step(1, 1000, "safe-eat"), "idempotency_key": "k-replay"}]
+    again = [{**project_step(1, BACKEND, "safe-eat"), "idempotency_key": "k-replay"}]
     second = await start(world, again, project_id=first.project_id)
     result = await world.gateway.call(call_for(second))
     assert result.resources == () and result.output["reused"] is True
@@ -981,13 +1006,13 @@ async def test_a_group_found_in_this_projects_registry_is_reused_without_a_new_r
 
 
 async def test_the_gateway_overrides_a_reused_key_returned_by_the_adapter() -> None:
-    adapter = MalformedAdapter({"group_id": 1000, "reused": False}, [], created=True)
+    adapter = MalformedAdapter({"project_id": 1000, "reused": False}, [], created=True)
     world = make_world(gitlab=adapter)
-    first = await start(world, ONE_GROUP)
+    first = await start(world, ONE_PROJECT)
     await engine_step(world, first, 1)
     await world.stores.executions.finish(first.lease, "succeeded")
     adapter._created = False
-    again = [{**group_step(1, 1000, "safe-eat"), "idempotency_key": "k-replay"}]
+    again = [{**project_step(1, BACKEND, "safe-eat"), "idempotency_key": "k-replay"}]
     second = await start(world, again, project_id=first.project_id)
     result = await world.gateway.call(call_for(second))
     assert result.output["reused"] is True and result.audit.result_redacted == result.output
@@ -1003,7 +1028,7 @@ async def test_the_gateway_overrides_a_reused_key_returned_by_the_adapter() -> N
         adapter_returns_nan,
         adapter_returns_bytes,
         adapter_logs_an_integer,
-        adapter_returns_a_group_of_another_project,
+        adapter_returns_a_project_of_another_project,
         adapter_forgets_to_say_created,
         registry_is_down,
     ],
@@ -1025,7 +1050,7 @@ async def test_a_failed_call_is_opaque_and_audited(
 
 async def test_a_failing_audit_never_leaks_its_error_through_a_refusal() -> None:
     world = make_world(audit=ExplodingAudit)
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     with pytest.raises(CallDenied) as denied:
         await world.gateway.call(call_for(started, plan_hash="sha256:" + "0" * 64))
     assert denied.value.code == "plan_hash_mismatch"
@@ -1035,17 +1060,18 @@ async def test_a_failing_audit_never_leaks_its_error_through_a_refusal() -> None
 
 async def test_a_call_not_executed_for_lack_of_an_audit_row_is_not_counted_in_the_budget() -> None:
     world = make_world(tight_budget(max_tool_calls=1), audit=FlakyAudit)
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     with pytest.raises(CallFailed):  # la ligne `allow` n'a pas pu être écrite : rien ne s'exécute
         await world.gateway.call(call_for(started))
     assert world.gitlab.calls == 0
-    assert (await world.gateway.call(call_for(started))).output["group_id"] == 2000
+    assert (await world.gateway.call(call_for(started))).output["project_id"] == 5000
 
 
 async def test_audited_parameters_are_masked_in_refusals_and_decisions() -> None:
-    secret = f"{PWD.lower()}={VALUE}"  # un nom de groupe valide pour le schéma, mais un secret
+    secret = f"{PWD.lower()}={VALUE}"  # un nom de dépôt valide pour le schéma, mais un secret
     steps = [
-        group_step(1, 1000, "safe-eat") | {"params": {**ONE_GROUP[0]["params"], "name": secret}}
+        project_step(1, BACKEND, "safe-eat")
+        | {"params": {**ONE_PROJECT[0]["params"], "name": secret}}
     ]  # type: ignore[dict-item]
     world = make_world()
     started = await start(world, steps)
@@ -1106,21 +1132,21 @@ async def test_a_staging_project_does_not_satisfy_production_scope_nor_clash_wit
 async def test_two_simultaneous_calls_for_one_step_execute_once() -> None:
     adapter = GatedAdapter()
     world = make_world(gitlab=adapter)
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     first = asyncio.create_task(world.gateway.call(call_for(started)), name="premier-appel")
     await asyncio.wait_for(adapter.entered.wait(), timeout=5)
     with pytest.raises(CallDenied) as second:
         await world.gateway.call(call_for(started))
     assert second.value.code == "call_in_progress"
     adapter.release.set()
-    assert (await asyncio.wait_for(first, timeout=5)).output["group_id"] == 2000
+    assert (await asyncio.wait_for(first, timeout=5)).output["project_id"] == 2000
     assert adapter.calls == 1
 
 
 async def test_a_cancelled_call_leaves_its_decision_and_its_outcome_in_the_audit() -> None:
     adapter = GatedAdapter()
     world = make_world(gitlab=adapter)
-    started = await start(world, ONE_GROUP)
+    started = await start(world, ONE_PROJECT)
     task = asyncio.create_task(world.gateway.call(call_for(started)), name="appel-annule")
     await asyncio.wait_for(adapter.entered.wait(), timeout=5)
     task.cancel()
@@ -1306,9 +1332,10 @@ def test_work_is_bounded_by_keys_nodes_and_lines(counter: CallCounter) -> None:
 
 
 async def test_a_non_json_output_is_normalised_before_masking_and_keeps_the_resource() -> None:
-    leaky = {"group_id": 2000, "extra": (f"{AUTH}: {BEARER} {VALUE}",), "meta": {1: "x"}}
-    world = make_world(gitlab=MalformedAdapter(leaky, []))
-    started = await start(world, ONE_GROUP)
+    leaky = {"project_id": 2000, "extra": (f"{AUTH}: {BEARER} {VALUE}",), "meta": {1: "x"}}
+    raw = with_tool(base_catalog(), "gitlab.create_project", backend="rest")  # sans projection
+    world = make_world(raw, gitlab=MalformedAdapter(leaky, []))
+    started = await start(world, ONE_PROJECT)
     result = await world.gateway.call(call_for(started))
     assert VALUE not in repr(result.output) + repr(result.audit)
     assert result.output["meta"] == {"1": "x"}  # clé entière : texte, sans erreur après l'effet
@@ -1550,7 +1577,7 @@ READ_TOOLS = [
 async def test_read_refuses_writes_and_outsiders_without_calling_the_adapter() -> None:
     world = make_world()
     project = (await world.projects.create("p")).id
-    write = ReadCall(project, DEV_USER_ID, "gitlab.create_group", {"parent_group_id": 1000})
+    write = ReadCall(project, DEV_USER_ID, "gitlab.create_project", {"parent_group_id": BACKEND})
     outsider = ReadCall(project, uuid4(), "gitlab.list_groups", {})
     for call in (write, outsider):
         with pytest.raises(CallDenied) as denied:
@@ -1564,7 +1591,7 @@ async def test_read_returns_filtered_output_and_audits_without_content() -> None
     world = make_world()
     project = (await world.projects.create("p")).id
     out = await world.gateway.read(ReadCall(project, DEV_USER_ID, "gitlab.list_groups", {}))
-    assert [g["name"] for g in out["groups"]] == ["Legacy"]  # type: ignore[union-attr,call-overload]
+    assert [g["name"] for g in out["nodes"]] == ["foreman-demo"]  # type: ignore[union-attr,call-overload]
     rows = await world.stores.audit.list_for_project(project)
     row = next(r for r in rows if r.decision == "executed")
     assert (row.actor_kind, row.rule_id) == ("user", "R1-lecture")

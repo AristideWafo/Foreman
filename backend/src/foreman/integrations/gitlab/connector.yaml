@@ -1,22 +1,26 @@
 connector: gitlab
-version: 1
-# OAuth 2.0 en un clic (docs/plans/gitlab-mcp-un-clic.md) : points d'accès découverts, client public
-# enregistré automatiquement, PKCE S256, un seul jeton `main` de scope `mcp`. Sources : essai réel du
-# 2026-12-05 (docs/spikes/gitlab-mcp.md) et page « GitLab MCP server » ci-dessous.
-# Ce jeton est refusé par l'API REST (403) : les outils REST de ce dossier attendent le passage à MCP.
-# `token_info_url` (sonde de validité) : non essayée avec un jeton `mcp`.
+version: 2
+# Connexion en un clic (docs/plans/gitlab-mcp-un-clic.md) : points d'accès découverts, client public
+# enregistré automatiquement, PKCE S256, un seul jeton `main` de scope `mcp`. Lectures et créations
+# passent par le serveur MCP seul : l'API REST refuse ce jeton (essai du 2026-12-05,
+# docs/spikes/gitlab-mcp.md).
 auth: oauth
 oauth:
   resource: https://gitlab.com/api/v4/mcp
-  token_info_url: https://gitlab.com/oauth/token/info
   scopes: [mcp]
   allowed_hosts: [gitlab.com]
+mcp:
+  url: https://gitlab.com/api/v4/mcp
+  allowed_hosts: [gitlab.com]
+  auth: oauth
 help:
   sources:
     - https://docs.gitlab.com/user/model_context_protocol/mcp_server/
   note: >-
-    Foreman utilise gitlab.com ; un compte de service est conseillé. Lectures et créations GitLab sont
-    indisponibles tant que le passage au serveur MCP n'est pas livré : l'API REST refuse ce jeton.
+    Foreman utilise gitlab.com ; un compte de service est conseillé : Foreman agit avec ses droits.
+    Les groupes se créent et se suppriment à la main ; seuls ceux du référentiel gitlab-groups
+    reçoivent des projets. Un droit « manquant » au test signale souvent un accès MCP non autorisé
+    sur le groupe principal.
   steps:
     - "Sur gitlab.com, autorisez l'accès au serveur MCP sur le groupe principal (propriétaire du groupe)."
     - "Connectez-vous à gitlab.com avec le compte que Foreman doit utiliser."
@@ -30,7 +34,6 @@ tokens:
       - name: mcp
         explanation: "Accès au serveur MCP de GitLab avec les droits du compte qui autorise."
 tools_enabled_when:
-  gitlab.create_group: [main]
   gitlab.create_project: [main]
   gitlab.list_groups: [main]
   gitlab.list_projects: [main]
@@ -41,7 +44,6 @@ tools_enabled_when:
   gitlab.list_merge_requests: [main]
   gitlab.read_file: [main]
 probes:
-  - {name: connexion_valide, token: main, call: "GET /oauth/token/info", expects: "usable >= 1"}
-  - {name: lire_groupes, token: main, call: "GET /groups?per_page=1"}
-strip_from_results:
-  - "variables[*].value"
+  - {name: connexion_valide, token: main, call: "MCP get_user"}
+  - {name: lire_groupes, token: main, call: "MCP list_groups"}
+strip_from_results: []

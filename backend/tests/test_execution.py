@@ -21,13 +21,18 @@ from foreman.core.identity import Principal
 from foreman.core.planning import Draft, DraftStep, Planner, plan_card_id
 from foreman.core.ports import AdapterResult, ToolAdapter
 from foreman.core.store import DEV_USER_ID, ApprovalRefused, Approved, AuditEntry, AwaitingAdmin
-from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore, in_memory_stores
 from foreman.integrations.dns.simulated import SimulatedDns
 from foreman.integrations.gitlab.simulated import SimulatedGitLab
 from foreman.integrations.server.simulated import SimulatedServer
 from foreman.surfaces.web.app import create_app
-from support import ADMIN_PRINCIPAL, DEV_PRINCIPAL, dev_members
+from support import (
+    ADMIN_PRINCIPAL,
+    DEV_PRINCIPAL,
+    dev_members,
+    mechanics_catalog,
+    repository,
+)
 
 ADAPTER_SECRET = "secret-adapter token=glpat-XXXXXXXXXXXXXXXXXXXX"  # noqa: S105 - valeur factice
 
@@ -48,7 +53,7 @@ async def wait_for(log: InMemoryEventLog, project_id: UUID, kind: str, **expecte
 
 async def test_approval_route_creates_one_execution_and_stays_opaque() -> None:
     os.environ["FOREMAN_AUTH_MODE"] = "proxy_header"
-    os.environ["FOREMAN_DEV_MEMBERS"] = "dev:developer,admin:team_admin"
+    os.environ["FOREMAN_DEV_MEMBERS"] = "dev:developer,admin:team_admin,lead:team_admin"
     try:
         state = configure(Profile.WEB)
     finally:
@@ -56,8 +61,10 @@ async def test_approval_route_creates_one_execution_and_stays_opaque() -> None:
     app = create_app(state)
     transport = httpx.ASGITransport(app=app)
     dev, admin = {"X-Forwarded-User": "dev"}, {"X-Forwarded-User": "admin"}
+    # Les dépôts sont irréversibles : seul un administrateur peut les demander (R8).
+    lead = {"X-Forwarded-User": "lead"}
     async with httpx.AsyncClient(
-        transport=transport, base_url="http://test", headers=dev
+        transport=transport, base_url="http://test", headers=lead
     ) as client:
         project = (await client.post("/api/projects", json={})).json()["id"]
         other = (await client.post("/api/projects", json={})).json()["id"]
@@ -73,7 +80,9 @@ async def test_approval_route_creates_one_execution_and_stays_opaque() -> None:
         base = f"/api/projects/{project}/plans/{card.plan_id}/approvals"
         good = {"plan_hash": card.plan_hash, "decision": "approved"}
 
-        denied = await client.post(base, json=good)  # un développeur ne valide pas : rien d'écrit
+        denied = await client.post(
+            base, json=good, headers=dev
+        )  # un développeur ne valide pas : rien d'écrit
         assert (denied.status_code, denied.json()) == (403, {"error": "forbidden"})
         bad_hash = await client.post(
             base, json={**good, "plan_hash": "sha256:" + "0" * 64}, headers=admin
@@ -86,10 +95,14 @@ async def test_approval_route_creates_one_execution_and_stays_opaque() -> None:
         invalid = await client.post(base, json={**good, "decision": "rejected"}, headers=admin)
         assert (invalid.status_code, invalid.json()) == (422, {"error": "invalid_request"})
 
+        validated = await client.post(base, json=good, headers=admin)
+        assert validated.status_code == 202  # reste l'accord administrateur
         finished = asyncio.create_task(wait_for(state.events, pid, "card", state="succeeded"))
         await asyncio.sleep(0)
+        final = base.replace("/approvals", "/admin-approvals")
         first, second = await asyncio.gather(
-            client.post(base, json=good, headers=admin), client.post(base, json=good, headers=admin)
+            client.post(final, json=good, headers=admin),
+            client.post(final, json=good, headers=admin),
         )
         assert sorted([first.status_code, second.status_code]) == [200, 201]
         assert first.json() == second.json()  # mêmes approval_id et execution_id
@@ -99,7 +112,7 @@ async def test_approval_route_creates_one_execution_and_stays_opaque() -> None:
         view = await client.get(f"/api/projects/{project}/executions/{execution_id}")
         assert view.status_code == 200
         assert view.json()["state"] == "succeeded"
-        assert [s["status"] for s in view.json()["steps"]] == ["succeeded"] * 8
+        assert [s["status"] for s in view.json()["steps"]] == ["succeeded"] * 5
         hidden = await client.get(f"/api/projects/{other}/executions/{execution_id}")
         assert (hidden.status_code, hidden.json()) == (404, {"error": "not_found"})
 
@@ -109,8 +122,11 @@ async def test_approval_route_creates_one_execution_and_stays_opaque() -> None:
             for e in events
             if e.type == "card" and e.data.kind == "plan" and e.data.status == "dev_approved"
         ]
-        assert len(approved_cards) == 1  # une seule approbation effective, un seul moteur
-        assert approved_cards[0].data.approvable is False
+        assert approved_cards and all(e.data.approvable is False for e in approved_cards)
+        executions = {
+            e.data.execution_id for e in events if e.type == "card" and e.data.kind == "execution"
+        }
+        assert executions == {UUID(execution_id)}  # une seule exécution, un seul moteur
 
 
 class FailingOnSecondCall:
@@ -132,44 +148,42 @@ class FailingOnSecondCall:
 async def test_an_adapter_defect_blocks_the_execution_without_leaking_details(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    catalog = load_catalog(environment="staging")
+    catalog = mechanics_catalog()
     projects = InMemoryProjectStore()
     _, stores = in_memory_stores(projects=projects)
     events = InMemoryEventLog()
-    gitlab = FailingOnSecondCall(
-        SimulatedGitLab.from_referentiel(catalog.referentiels["gitlab-groups"].data)
-    )
+    gitlab = FailingOnSecondCall(SimulatedGitLab())
     gateway = ToolGateway(
         catalog=catalog,
         stores=stores,
         members=dev_members(),
+        mcp_adapters={"gitlab": gitlab},
         adapters={
-            "gitlab": gitlab,
             "server": SimulatedServer(),
             "dns": SimulatedDns.from_referentiel(catalog.referentiels["infra-staging"].data),
         },
     )
     project = (await projects.create("p")).id
-    ref = {"$from": {"step": 1, "field": "group_id"}}
+    ref = {"$from": {"step": 1, "field": "web_url"}}
     draft = Draft(
-        title="Groupes",
-        summary="Trois groupes",
+        title="Dépôts",
+        summary="Trois dépôts",
         environment="staging",
         steps=[
             DraftStep(
                 "Racine",
-                "gitlab.create_group",
-                {"parent_group_id": 1000, "name": "A", "path": "aa"},
+                "gitlab.create_project",
+                repository("aa"),
             ),
             DraftStep(
                 "Backend",
-                "gitlab.create_group",
-                {"parent_group_id": ref, "name": "B", "path": "bb"},
+                "gitlab.create_project",
+                repository("bb", name=ref),
             ),
             DraftStep(
                 "Frontend",
-                "gitlab.create_group",
-                {"parent_group_id": ref, "name": "C", "path": "cc"},
+                "gitlab.create_project",
+                repository("cc", name=ref),
             ),
         ],
     )
@@ -236,7 +250,7 @@ class SlowGateway:
         self.entered.set()
         await self.release.wait()
         return GatewayResult(
-            output={"group_id": 2000},
+            output={"project_id": 2000},
             logs=[],
             resources=(),
             audit=AuditEntry(
@@ -250,7 +264,7 @@ class SlowGateway:
 
 
 async def test_the_lease_is_renewed_during_a_long_call() -> None:
-    catalog = load_catalog(environment="staging")
+    catalog = mechanics_catalog()
     clock = SteppedClock()
     projects = InMemoryProjectStore()
     _, stores = in_memory_stores(clock, projects)
@@ -263,8 +277,8 @@ async def test_the_lease_is_renewed_during_a_long_call() -> None:
         steps=[
             DraftStep(
                 "Racine",
-                "gitlab.create_group",
-                {"parent_group_id": 1000, "name": "A", "path": "aa"},
+                "gitlab.create_project",
+                repository("aa"),
             )
         ],
     )
@@ -296,7 +310,7 @@ async def test_the_lease_is_renewed_during_a_long_call() -> None:
 
 
 async def test_a_refused_approval_reissues_the_plan_card_from_the_stored_state() -> None:
-    catalog = load_catalog(environment="staging")
+    catalog = mechanics_catalog()
     projects = InMemoryProjectStore()
     _, stores = in_memory_stores(projects=projects)
     events = InMemoryEventLog()
@@ -308,8 +322,8 @@ async def test_a_refused_approval_reissues_the_plan_card_from_the_stored_state()
         steps=[
             DraftStep(
                 "Racine",
-                "gitlab.create_group",
-                {"parent_group_id": 1000, "name": "A", "path": "aa"},
+                "gitlab.create_project",
+                repository("aa"),
             )
         ],
     )
@@ -331,7 +345,7 @@ async def test_a_refused_approval_reissues_the_plan_card_from_the_stored_state()
 async def test_a_production_plan_waits_for_an_admin_who_then_starts_the_execution() -> None:
     """D2/D3 : la validation du développeur n'écrit aucune exécution (202) et émet la carte
     `pending` ; seul un admin approuve (le développeur reçoit `forbidden`, rien n'est écrit)."""
-    catalog = load_catalog(environment="staging")
+    catalog = mechanics_catalog()
     projects = InMemoryProjectStore()
     _, stores = in_memory_stores(projects=projects)
     events = InMemoryEventLog()
@@ -384,7 +398,7 @@ async def test_a_production_plan_waits_for_an_admin_who_then_starts_the_executio
 async def test_the_expiry_sweep_expires_a_pending_plan_once_and_emits_both_cards() -> None:
     """S12 : un plan `dev_approved` échu passe `expired` ; cartes plan et approbation émises une
     seule fois (horloge fixe), un second balayage n'ajoute rien."""
-    catalog = load_catalog(environment="staging")
+    catalog = mechanics_catalog()
     projects = InMemoryProjectStore()
     _, stores = in_memory_stores(projects=projects)
     events = InMemoryEventLog()

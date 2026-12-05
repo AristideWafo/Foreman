@@ -19,9 +19,8 @@ from foreman.core.gateway.errors import CallDenied
 from foreman.core.gateway.port import GatewayCall, GatewayResult
 from foreman.core.planning import Draft, DraftStep, Planner
 from foreman.core.store import Approved, AuditEntry, Lease, NewReservation, Reservation, Stores
-from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog
-from support import ADMIN_PRINCIPAL, dev_members
+from support import ADMIN_PRINCIPAL, dev_members, mechanics_catalog, repository
 
 
 def far_future() -> datetime:
@@ -29,7 +28,7 @@ def far_future() -> datetime:
     return datetime(2100, 1, 1, tzinfo=UTC)
 
 
-REF = {"$from": {"step": 1, "field": "group_id"}}
+REF = {"$from": {"step": 1, "field": "project_id"}}
 
 
 class CountingGateway:
@@ -52,7 +51,7 @@ class CountingGateway:
         self.calls[call.step_seq] += 1
         self.parents[call.step_seq] = call.params.get("parent_group_id")
         return GatewayResult(
-            output={"group_id": 1000 + call.step_seq},
+            output={"project_id": 1000 + call.step_seq},
             logs=[],
             resources=(),
             audit=AuditEntry(
@@ -106,22 +105,22 @@ async def approved_execution(
     root: str = "aa",
     gateway: CountingGateway | None = None,
 ) -> Bench:
-    catalog = load_catalog(environment="staging")
+    catalog = mechanics_catalog()
     project = project or (await h.projects.create("p")).id
     draft = Draft(
-        title="Groupes",
-        summary="Deux groupes puis un contrôle",
+        title="Dépôts",
+        summary="Deux dépôts puis un contrôle",
         environment="staging",
         steps=[
             DraftStep(
                 "Racine",
-                "gitlab.create_group",
-                {"parent_group_id": 1000, "name": "A", "path": root},
+                "gitlab.create_project",
+                repository(root),
             ),
             DraftStep(
                 "Sous-groupe",
-                "gitlab.create_group",
-                {"parent_group_id": REF, "name": "B", "path": "bb"},
+                "gitlab.create_project",
+                repository("bb", parent=REF),  # référence : éprouvée sur la gateway factice
             ),
             DraftStep("Santé", "server.healthcheck", {"environment": "staging", "project": "aa"}),
         ],
@@ -145,7 +144,7 @@ async def test_two_engines_run_each_step_once_and_a_dead_one_is_replaced(harness
     # Deux moteurs en même temps : un seul tient le bail, chaque étape part une fois.
     first = await approved_execution(harness)
     second = ExecutionEngine(
-        catalog=load_catalog(environment="staging"),
+        catalog=mechanics_catalog(),
         stores=harness.stores,
         gateway=first.gateway,
         events=InMemoryEventLog(),
@@ -174,7 +173,7 @@ async def test_two_engines_run_each_step_once_and_a_dead_one_is_replaced(harness
         await bench.engine.run(bench.project, bench.execution)
     assert bench.gateway.calls == Counter({1: 1})
     healthy = ExecutionEngine(
-        catalog=load_catalog(environment="staging"),
+        catalog=mechanics_catalog(),
         stores=harness.stores,
         gateway=bench.gateway,
         events=InMemoryEventLog(),
@@ -191,7 +190,7 @@ async def test_two_engines_run_each_step_once_and_a_dead_one_is_replaced(harness
 
 def new_engine(h: Harness, bench: Bench, stores: Stores | None = None) -> ExecutionEngine:
     return ExecutionEngine(
-        catalog=load_catalog(environment="staging"),
+        catalog=mechanics_catalog(),
         stores=stores or h.stores,
         gateway=bench.gateway,
         events=InMemoryEventLog(),
@@ -201,8 +200,8 @@ def new_engine(h: Harness, bench: Bench, stores: Stores | None = None) -> Execut
 async def test_a_second_plan_of_the_project_really_runs_its_dependent_step(
     harness: Harness,
 ) -> None:
-    # Deux plans successifs d'un même projet : « bb » sous `$from(1.group_id)` n'est pas le même
-    # groupe selon la racine. La clé d'idempotence ne doit pas faire rejouer le résultat du plan 1.
+    # Deux plans d'un même projet : « bb » sous `$from(1.project_id)` n'est pas la même
+    # ressource selon l'étape 1. La clé ne doit pas faire rejouer le résultat du plan 1.
     first = await approved_execution(harness, root="aa")
     await first.engine.run(first.project, first.execution)
     second = await approved_execution(harness, project=first.project, root="xx")
@@ -244,8 +243,8 @@ async def test_a_crash_after_the_reservation_blocks_and_never_calls_twice(
         await bench.engine.run(bench.project, bench.execution)
     await harness.expire_lease(Lease(bench.execution, "ancien", 0))
     engine = new_engine(harness, bench)
-    catalog = load_catalog(environment="staging")
-    tool = catalog.tools["gitlab.create_group"]  # sans stratégie d'idempotence : pas de reprise
+    catalog = mechanics_catalog()
+    tool = catalog.tools["gitlab.create_project"]  # sans stratégie d'idempotence : pas de reprise
     bare = {**catalog.tools, tool.tool: tool.model_copy(update={"idempotency": None})}
     engine._catalog = replace(catalog, tools=bare)
     await engine.run(bench.project, bench.execution)

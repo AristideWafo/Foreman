@@ -1,13 +1,37 @@
 """Aides communes aux tests : un planificateur réel sur le catalogue du dépôt et la mémoire."""
 
+from dataclasses import replace
+from pathlib import Path
+
 from pydantic import JsonValue
 
+from foreman.core.catalog import Catalog
 from foreman.core.identity import Member, Principal
 from foreman.core.planning import Planner
 from foreman.core.ports import ConversationMessage
 from foreman.core.store import DEV_USER_ID
 from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryMemberStore, in_memory_stores
+
+
+def mechanics_catalog(path: Path | None = None) -> Catalog:
+    """Le catalogue du dépôt, `create_project` rendu `compensable` : le moteur, la gateway et les
+    plans s'éprouvent sans l'accord admin que R8 impose à l'irréversible (testé à part)."""
+    catalog = load_catalog(path, environment="staging")
+    tool = catalog.tools["gitlab.create_project"].model_copy(
+        update={"reversibility": "compensable"}
+    )
+    return replace(catalog, tools={**catalog.tools, tool.tool: tool})
+
+
+def repository(path: str, name: JsonValue = None, parent: JsonValue = 1001) -> dict[str, JsonValue]:
+    """Paramètres d'un `gitlab.create_project` dans un groupe du référentiel."""
+    return {
+        "parent_group_id": parent,
+        "name": path if name is None else name,
+        "path": path,
+        "boilerplate": "go-api",
+    }
 
 
 def make_planner() -> Planner:

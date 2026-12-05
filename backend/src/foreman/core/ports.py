@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 from uuid import UUID
 
-from pydantic import JsonValue, SecretStr
+from pydantic import JsonValue
 
 from foreman.core.events import AnyEvent, ClarificationQuestion, EventData
 from foreman.core.identity import Member, Role
@@ -89,6 +89,10 @@ class ForeignResource(AdapterError):
     """La ressource visée existe mais n'est pas marquée `managed-by=foreman` : non adoptée."""
 
 
+class RateLimited(AdapterError):
+    """Le service limite le débit (HTTP 429). Aucun réessai automatique."""
+
+
 class PermissionMissing(AdapterError):
     """Le connecteur n'a pas le droit demandé (par exemple un jeton sans portée d'écriture)."""
 
@@ -117,7 +121,7 @@ class AdapterResult:
 class ToolAdapter(Protocol):
     """Exécute UN outil d'un connecteur. Appelé uniquement par la gateway, après ses contrôles.
 
-    - `tool` est le nom complet du catalogue (`gitlab.create_group`) ; un outil que le connecteur
+    - `tool` est le nom complet du catalogue (`gitlab.create_project`) ; un outil que le connecteur
       ne fournit pas lève `AdapterError`.
     - `params` est déjà validé par le schéma de l'outil ; la sûreté ne repose pas sur lui.
     - `idempotency_key` est la clé de l'étape : la rejouer ne produit aucun effet de plus et renvoie
@@ -138,18 +142,6 @@ class ToolAdapter(Protocol):
     async def execute(
         self, tool: str, params: Mapping[str, JsonValue], idempotency_key: str
     ) -> AdapterResult: ...
-
-
-class AccessTokens(Protocol):
-    """Jeton Bearer d'UN connecteur, relu à chaque appel. Lève `PermissionMissing` s'il n'y en a
-    pas ou s'il n'est plus accepté.
-
-    Même signature que `core.oauth.AccessTokens` des lots OAuth (absent de cette branche). Au
-    raccordement : un seul port, et `OAuthError` (`not_connected`, `reauth_required`,
-    `client_missing`) devient `PermissionMissing`, le reste `AdapterError`.
-    """
-
-    async def bearer(self) -> SecretStr: ...
 
 
 @dataclass(frozen=True, slots=True)

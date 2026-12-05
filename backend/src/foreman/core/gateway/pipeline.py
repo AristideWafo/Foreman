@@ -46,6 +46,7 @@ from foreman.core.gateway.redact import (
     truncated_output,
 )
 from foreman.core.gateway.scope import in_scope
+from foreman.core.gateway.secret_files import reads_secret_file
 from foreman.core.policy.matrix import (
     Allow,
     AllowIf,
@@ -63,6 +64,7 @@ from foreman.core.ports import (
     ForeignResource,
     MemberStore,
     PermissionMissing,
+    RateLimited,
     ToolAdapter,
     requester_role,
 )
@@ -245,10 +247,10 @@ class ToolGateway:
         self._backends = backends
         self._catalog = catalog
         self._stores = stores
-        self._adapters = adapters
         epochs = sorted(
             f"{name}.{epoch}"
-            for name, adapter in adapters.items()
+            for by_connector in backends.values()
+            for name, adapter in by_connector.items()
             if (epoch := getattr(adapter, "epoch", None)) is not None
         )
         # shortcut: portée globale (tous les faux) pour `step_idempotency` ; l'adaptateur, lui, ne
@@ -372,6 +374,8 @@ class ToolGateway:
             raise _Refusal("permission_missing")
         if not self._validators[tool.tool].is_valid(call.params):
             raise _Refusal("invalid_params")
+        if reads_secret_file(call.params):
+            raise _Refusal("scope_violation")
         role = await requester_role(
             self._stores.projects, self._members, call.actor, call.project_id
         )
@@ -583,6 +587,8 @@ class ToolGateway:
     ) -> None:
         if "environment" in call.params and call.params["environment"] != plan_environment:
             raise _Refusal("environment_mismatch")
+        if reads_secret_file(call.params):
+            raise _Refusal("scope_violation")
         allowed = await in_scope(
             catalog=self._catalog,
             registry=self._stores.registry,
@@ -627,6 +633,8 @@ class ToolGateway:
             return _Failure("permission_missing", exc.diagnostic)
         except ForeignResource as exc:
             return _Failure("foreign_resource", exc.diagnostic)
+        except RateLimited as exc:
+            return _Failure("rate_limited", exc.diagnostic)
         except AdapterError as exc:
             return _Failure("adapter_error", exc.diagnostic)
         except Exception as exc:

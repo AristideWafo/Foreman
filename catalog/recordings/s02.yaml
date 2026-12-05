@@ -25,17 +25,14 @@ exchanges:
         - name: propose_plan
           arguments:
             title: "Safe Eat : GitLab et déploiement en staging"
-            summary: "Groupe safe-eat, dépôt safe-eat-api depuis le boilerplate Go, puis préparation du serveur de staging et vérification de santé."
+            summary: "Dépôt safe-eat-api dans le groupe existant backend, depuis le boilerplate Go, puis préparation du serveur de staging et vérification de santé."
             environment: staging
             stack: {backend: go-api}
             skills: [gitlab-project-creation, go-backend-standard, docker-staging-deploy]
             steps:
-              - title: "Créer le groupe safe-eat"
-                tool: gitlab.create_group
-                params: {parent_group_id: 1000, name: "Safe Eat", path: safe-eat}
-              - title: "Créer le dépôt safe-eat-api"
+              - title: "Créer le dépôt safe-eat-api dans foreman-demo/backend"
                 tool: gitlab.create_project
-                params: {parent_group_id: {"$from": {step: 1, field: group_id}}, name: safe-eat-api, path: safe-eat-api, boilerplate: go-api}
+                params: {parent_group_id: 1001, name: safe-eat-api, path: safe-eat-api, boilerplate: go-api}
               - title: "Préparer le serveur de staging"
                 tool: server.apply_playbook
                 params: {environment: staging, project: safe-eat, playbook: bootstrap_project, mode: apply}

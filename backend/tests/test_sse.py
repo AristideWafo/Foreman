@@ -144,7 +144,7 @@ async def test_a_turn_is_streamed_end_to_end_and_the_card_is_read(server: Server
     card = frames[3].data
     assert card is not None
     assert card["data"]["kind"] == "plan"
-    assert [s["status"] for s in card["data"]["steps"]] == ["pending"] * 8
+    assert [s["status"] for s in card["data"]["steps"]] == ["pending"] * 5
     assert card["turn_id"] == posted.json()["turn_id"]
 
 

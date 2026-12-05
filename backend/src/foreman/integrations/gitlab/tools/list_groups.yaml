@@ -1,20 +1,23 @@
 tool: gitlab.list_groups
-version: 1.0.0
+version: 2.0.0
 class: read
 reversibility: not_applicable
 connector: gitlab
-description: "Liste les groupes GitLab (sous un groupe parent, ou ceux de la plateforme), 10 par page."
+backend: mcp
+mcp_tool: list_groups
+description: "Liste les groupes GitLab (sous-groupes directs de group_id, sinon les groupes racine), 10 par page."
 input:
   type: object
   properties:
-    parent_group_id: {type: integer, minimum: 1}
+    group_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
     search: {type: string, minLength: 1, maxLength: 100}
-    page: {type: integer, minimum: 1, maximum: 10}
+    first: {type: integer, minimum: 1, maximum: 10}
+    after: {type: string, minLength: 1, maxLength: 200}
   additionalProperties: false
 output:
-  groups:
-    - {id: integer, name: string, full_path: string, web_url: string}
-  next_page: integer
+  nodes:
+    - {id: integer, name: string, fullPath: string, visibility: string, webUrl: string}
+  pageInfo: {hasNextPage: boolean, endCursor: string}
 scope: {kind: read}
 redact: []
 timeout_s: 15

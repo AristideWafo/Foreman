@@ -1,410 +1,370 @@
-"""`RealGitLab` : lectures et créations (REST gitlab.com) et sondeur.
+"""`RealGitLab` : lectures et création de projet par le serveur MCP de GitLab, et sondeur.
 
-Sorties en LISTE D'AUTORISATION de champs : tout ce que GitLab renvoie en plus (runners_token,
-variables, ...) est ignoré. Pagination imposée : `per_page=20`, `page` de 1 à 10.
+Les noms et paramètres des outils viennent des schémas réels (`docs/spikes/gitlab-mcp/tools.json`).
+Les formes de réponse NON capturées (branches, pipelines, merge requests, work items, fichier,
+`get_project`, `save_project`) sont inconnues : les champs sont cherchés sous leurs noms usuels
+(camelCase ou snake_case), une réponse méconnaissable est une erreur, jamais une liste vide, et la
+gateway écarte tout champ hors `output:`.
+
+Pas d'éventail de requêtes ni de réessai : une lecture = un appel, une création = au plus quatre.
 """
 
 import asyncio
 import base64
 import binascii
-import fnmatch
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Iterable, Mapping
 from typing import Final
-from urllib.parse import parse_qsl, quote, urlsplit
 
 from pydantic import JsonValue
 
 from foreman.core.ports import (
+    AdapterDiagnostic,
     AdapterError,
     AdapterResult,
-    ForeignResource,
     PermissionMissing,
     ProbeOutcome,
 )
-from foreman.integrations.gitlab.client import TOKEN_NAME, GitLabClient, gitlab_error
+from foreman.infra.mcp.client import McpCall, McpConnection
 
-PER_PAGE: Final = 10  # la gateway borne une sortie à 4 Kio
-MAX_PAGE: Final = 10
-MAX_FILE_BYTES: Final = 64 * 1024
+TOKEN_NAME: Final = "main"  # noqa: S105 - nom du jeton, pas une valeur
+PAGE_SIZE: Final = 10  # la gateway borne une sortie à 4 Kio
 MAX_CONTENT_CHARS: Final = 480  # la gateway coupe toute chaîne à 500 caractères
+MAX_FILE_LINES: Final = 100
 MAX_TITLE: Final = 80
 MAX_LIST_BYTES: Final = 3500  # sous les 4 Kio de la gateway (`MAX_OUTPUT_BYTES`)
-_FORBIDDEN_FILES: Final = (
-    ".env",
-    ".env.*",
-    "*.pem",
-    "*.key",
-    "id_rsa*",
-    "id_ed25519*",
-    "id_ecdsa*",
-    "*.p12",
-    "*.pfx",
-    ".npmrc",
-    ".pypirc",
-    ".netrc",
-    ".git-credentials",
-    "*.tfstate",
-    "*.tfvars",
-)
-_STATES: Final = ("opened", "closed", "merged", "all")
+LOOKUP_SIZE: Final = 100  # projets examinés avant de créer (une seule page)
 MARKING: Final = "managed-by=foreman"
-OWNER: Final = 50  # GitLab : 50 = Owner (40 = Maintainer)
-_TOKEN_INFO: Final = "GET /oauth/token/info"  # noqa: S105 - un chemin, pas une valeur
-_GROUP_PATH: Final = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
+# Appelés en plus des `mcp_tool` du catalogue (vérification du parent, sonde).
+HELPER_TOOLS: Final = ("get_group", "get_user", "list_groups", "list_projects")
+PROBES: Final[Mapping[str, tuple[str, Mapping[str, JsonValue]]]] = {
+    "MCP get_user": ("get_user", {"me": True}),
+    "MCP list_groups": ("list_groups", {"first": 1}),
+}
 _PROJECT_PATH: Final = re.compile(r"[a-z0-9][a-z0-9-]{1,60}")
+_BOILERPLATES: Final = ("go-api", "vue-web")
+_GID: Final = re.compile(r"gid://gitlab/[A-Za-z:]+/(\d{1,18})")
 
-Obj = Mapping[str, JsonValue]
+# Champ de sortie -> noms acceptés dans la réponse (le premier est celui de GitLab MCP observé).
+Fields = Mapping[str, tuple[str, ...]]
+_GROUP: Final[Fields] = {
+    "id": ("id",),
+    "name": ("name",),
+    "fullPath": ("fullPath", "full_path"),
+    "visibility": ("visibility",),
+    "webUrl": ("webUrl", "web_url"),
+}
+_PROJECT: Final[Fields] = {
+    **_GROUP,
+    "fullPath": ("fullPath", "full_path", "path_with_namespace", "pathWithNamespace"),
+    "archived": ("archived",),
+}
+_DETAIL: Final[Fields] = {**_PROJECT, "defaultBranch": ("defaultBranch", "default_branch")}
+_BRANCH: Final[Fields] = {
+    "name": ("name",),
+    "default": ("default",),
+    "protected": ("protected",),
+    "commitShortId": ("commitShortId", "commit.shortId", "commit.short_id"),
+}
+_PIPELINE: Final[Fields] = {
+    "id": ("id",),
+    "status": ("status",),
+    "ref": ("ref",),
+    "webUrl": ("webUrl", "web_url"),
+    "createdAt": ("createdAt", "created_at"),
+}
+_MERGE_REQUEST: Final[Fields] = {
+    "iid": ("iid",),
+    "title": ("title",),
+    "state": ("state",),
+    "sourceBranch": ("sourceBranch", "source_branch"),
+    "targetBranch": ("targetBranch", "target_branch"),
+    "author": ("author.username", "author"),
+    "webUrl": ("webUrl", "web_url"),
+}
+_ISSUE: Final[Fields] = {
+    "iid": ("iid",),
+    "title": ("title",),
+    "state": ("state",),
+    "webUrl": ("webUrl", "web_url"),
+    "updatedAt": ("updatedAt", "updated_at"),
+}
+# Listes à curseur (`first`/`after`) : outil -> champs ; listes à pages (`page`/`per_page`) ensuite.
+_CURSOR_LISTS: Final[Mapping[str, Fields]] = {
+    "gitlab.list_groups": _GROUP,
+    "gitlab.list_projects": _PROJECT,
+    "gitlab.list_merge_requests": _MERGE_REQUEST,
+    "gitlab.list_issues": _ISSUE,
+}
+_PAGE_LISTS: Final[Mapping[str, Fields]] = {
+    "gitlab.list_branches": _BRANCH,
+    "gitlab.list_pipelines": _PIPELINE,
+}
 
 
-def _int(
-    params: Mapping[str, JsonValue], key: str, *, low: int = 1, high: int | None = None
-) -> int:
-    value = params.get(key)
-    if isinstance(value, bool) or not isinstance(value, int) or value < low:
-        raise AdapterError("paramètre invalide")
-    if high is not None and value > high:
-        raise AdapterError("paramètre invalide")
+def gitlab_error(message: str, code: str = "adapter_error") -> AdapterError:
+    return AdapterError(f"gitlab : {message}", AdapterDiagnostic(code=code, logs=(message,)))
+
+
+def _bad_response() -> AdapterError:
+    return gitlab_error("réponse non reconnue", "invalid_output")
+
+
+def _lookup(item: Mapping[str, JsonValue], path: str) -> JsonValue:
+    node: JsonValue = dict(item)
+    for key in path.split("."):
+        node = node.get(key) if isinstance(node, dict) else None
+    return node
+
+
+def _number(value: JsonValue) -> JsonValue:
+    """Identifiant rendu en texte (`"12"`, `gid://gitlab/Project/12`) -> entier."""
+    if isinstance(value, str):
+        if value.isdecimal():
+            return int(value)
+        if match := _GID.fullmatch(value):
+            return int(match.group(1))
     return value
 
 
-def _page(params: Mapping[str, JsonValue]) -> dict[str, str | int]:
-    page = _int(params, "page", high=MAX_PAGE) if "page" in params else 1
-    return {"per_page": PER_PAGE, "page": page}
-
-
-def _filters(params: Mapping[str, JsonValue], *names: str) -> dict[str, str | int]:
-    """Filtres facultatifs du schéma de l'outil, transmis tels quels (chaînes bornées)."""
-    found: dict[str, str | int] = {}
-    for name in names:
-        value = params.get(name)
-        if value is None:
+def _shape(item: JsonValue, fields: Fields) -> dict[str, JsonValue]:
+    if not isinstance(item, dict):
+        raise _bad_response()
+    out: dict[str, JsonValue] = {}
+    for name, aliases in fields.items():
+        value = next((v for a in aliases if (v := _lookup(item, a)) is not None), None)
+        if value is None or (name == "author" and not isinstance(value, str)):
             continue
-        if not isinstance(value, str) or len(value) > 255:
-            raise AdapterError("paramètre invalide")
-        if name == "state" and value not in _STATES:
-            raise AdapterError("paramètre invalide")
-        found[name] = value
-    return found
+        if name in ("id", "iid"):
+            value = _number(value)
+        if name == "title" and isinstance(value, str):
+            value = value[:MAX_TITLE]
+        out[name] = value
+    if not out:
+        raise _bad_response()
+    return out
 
 
-def _list(data: JsonValue) -> list[Obj]:
-    if not isinstance(data, list) or not all(isinstance(i, dict) for i in data):
-        raise gitlab_error("bad_response")
-    return [i for i in data if isinstance(i, dict)]
+def _items(data: JsonValue) -> list[JsonValue]:
+    """`nodes` (observé), à défaut `items` ou un tableau nu (outils à pages, non capturés)."""
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("nodes", "items"):
+            found = data.get(key)
+            if isinstance(found, list):
+                return found
+    raise _bad_response()
 
 
-def _obj(data: JsonValue) -> Obj:
-    if not isinstance(data, dict):
-        raise gitlab_error("bad_response")
-    return data
+def _listing(data: JsonValue, fields: Fields) -> dict[str, JsonValue]:
+    nodes: list[JsonValue] = [_shape(i, fields) for i in _items(data)[:PAGE_SIZE]]
+    # shortcut: filet de sécurité, les derniers éléments sont écartés (sans le dire) si la page
+    # dépasse le budget ; à revoir si le schéma de sortie gagne un indicateur.
+    while len(nodes) > 1 and len(json.dumps(nodes)) > MAX_LIST_BYTES:
+        nodes.pop()
+    output: dict[str, JsonValue] = {"nodes": nodes}
+    page = data.get("pageInfo") if isinstance(data, dict) else None
+    if isinstance(page, dict):
+        output["pageInfo"] = {
+            "hasNextPage": page.get("hasNextPage"),
+            "endCursor": page.get("endCursor"),
+        }
+    return output
 
 
-def _pick(item: Obj, fields: tuple[str, ...]) -> dict[str, JsonValue]:
-    return {f: item.get(f) for f in fields}
-
-
-def _text(value: JsonValue, limit: int) -> str:
-    return value[:limit] if isinstance(value, str) else ""
-
-
-def _author(item: Obj) -> str:
-    author = item.get("author")
-    return _text(author.get("username"), 40) if isinstance(author, dict) else ""
-
-
-def _labels(item: Obj) -> list[JsonValue]:
-    labels = item.get("labels")
-    return [_text(x, 20) for x in labels[:5]] if isinstance(labels, list) else []
-
-
-def _issue(item: Obj) -> dict[str, JsonValue]:
+def _file(data: JsonValue, params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
+    partial, encoding = False, None
+    if isinstance(data, dict):
+        partial = bool(data.get("system_instruction"))
+        encoding = data.get("encoding")
+        data = data.get("content")
+    if not isinstance(data, str):
+        raise _bad_response()
+    text = data
+    if encoding == "base64":
+        try:
+            text = base64.b64decode(data, validate=False).decode("utf-8")
+        except (binascii.Error, ValueError):
+            raise gitlab_error("fichier binaire") from None
+    if "\x00" in text:
+        raise gitlab_error("fichier binaire")
+    # Pas de masquage ligne à ligne ici : il effacerait le marqueur `BEGIN ... PRIVATE KEY`
+    # dont la gateway a besoin pour masquer le corps de la clé. La gateway masque la chaîne.
     return {
-        "iid": item.get("iid"),
-        "title": _text(item.get("title"), MAX_TITLE),
-        "state": item.get("state"),
-        "author": _author(item),
-        "labels": _labels(item),
-        "web_url": item.get("web_url"),
+        "filePath": params.get("file_path"),
+        "ref": params.get("ref", "HEAD"),
+        "content": text[:MAX_CONTENT_CHARS],
+        "truncated": partial or len(text) > MAX_CONTENT_CHARS or text.count("\n") >= MAX_FILE_LINES,
     }
-
-
-def _mr(item: Obj) -> dict[str, JsonValue]:
-    return {
-        **_pick(item, ("iid",)),
-        "title": _text(item.get("title"), MAX_TITLE),
-        **_pick(item, ("state", "source_branch", "target_branch")),
-        "author": _author(item),
-        "web_url": item.get("web_url"),
-    }
-
-
-def _branch(item: Obj) -> dict[str, JsonValue]:
-    commit = item.get("commit")
-    short = commit.get("short_id") if isinstance(commit, dict) else None
-    return {**_pick(item, ("name", "default", "protected")), "commit_short_id": short}
-
-
-def _project_detail(item: Obj) -> dict[str, JsonValue]:
-    return {
-        **_pick(item, ("id", "name", "path_with_namespace", "web_url", "default_branch")),
-        "visibility": item.get("visibility"),
-        "description": _text(item.get("description"), 300),
-        "open_issues_count": item.get("open_issues_count"),
-    }
-
-
-def _pipeline(item: Obj) -> dict[str, JsonValue]:
-    return _pick(item, ("id", "status", "ref", "web_url", "created_at"))
-
-
-def _forbidden(path: str) -> bool:
-    name = path.rsplit("/", 1)[-1].lower()
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in _FORBIDDEN_FILES)
 
 
 class RealGitLab:
-    """`ToolAdapter` + `ConnectorProber` sur gitlab.com. Jeton demandé à chaque appel."""
+    """`ToolAdapter` + `ConnectorProber` sur le serveur MCP de GitLab.
 
-    def __init__(self, client: GitLabClient) -> None:
-        self._client = client
+    `tools` : outil du catalogue -> outil MCP (`mcp_tool` du YAML). `parents` : liste fermée du
+    référentiel `gitlab-groups`, identifiant -> chemin complet attendu.
+    """
+
+    def __init__(
+        self,
+        server: McpConnection,
+        tools: Mapping[str, str],
+        parents: Mapping[int, str],
+    ) -> None:
+        self._server = server
+        self._tools = dict(tools)
+        self._parents = dict(parents)
         self._write_lock = asyncio.Lock()  # « lire puis créer » d'une instance, sans course
+
+    @staticmethod
+    def mcp_names(tools: Iterable[str]) -> frozenset[str]:
+        """Les seuls outils MCP appelables : ceux du catalogue et les lectures auxiliaires."""
+        return frozenset(tools) | frozenset(HELPER_TOOLS)
 
     async def execute(
         self, tool: str, params: Mapping[str, JsonValue], idempotency_key: str
     ) -> AdapterResult:
-        # Lectures sans effet ; créations en « lire puis créer » : la clé est inutile.
-        match tool:
-            case "gitlab.create_group":
-                return await self._create(params, group=True)
-            case "gitlab.create_project":
-                return await self._create(params, group=False)
-            case "gitlab.list_groups":
-                parent = params.get("parent_group_id")
-                path = "/groups"
-                if parent is not None:
-                    path = f"/groups/{_int(params, 'parent_group_id')}/subgroups"
-                return await self._collection(
-                    path,
-                    params,
-                    "groups",
-                    ("id", "name", "full_path", "web_url"),
-                    _filters(params, "search"),
-                )
-            case "gitlab.list_projects":
-                fields = (
-                    "id",
-                    "name",
-                    "path_with_namespace",
-                    "web_url",
-                    "default_branch",
-                    "last_activity_at",
-                )
-                path = f"/groups/{_int(params, 'group_id')}/projects"
-                return await self._collection(
-                    path, params, "projects", fields, _filters(params, "search")
-                )
-            case "gitlab.get_project":
-                data, _ = await self._client.get(f"/projects/{_int(params, 'project_id')}")
-                return AdapterResult(output=_project_detail(_obj(data)))
-            case "gitlab.list_branches":
-                return await self._project_list(
-                    params, "repository/branches", "branches", _branch, _filters(params, "search")
-                )
-            case "gitlab.list_pipelines":
-                return await self._project_list(
-                    params, "pipelines", "pipelines", _pipeline, _filters(params, "ref", "status")
-                )
-            case "gitlab.list_issues":
-                return await self._project_list(
-                    params, "issues", "issues", _issue, _filters(params, "search", "state")
-                )
-            case "gitlab.list_merge_requests":
-                return await self._project_list(
-                    params, "merge_requests", "merge_requests", _mr, _filters(params, "state")
-                )
-            case "gitlab.read_file":
-                return await self._read_file(params)
-        raise gitlab_error("unsupported")
+        # Lectures sans effet ; création en « lire puis créer » : la clé est inutile.
+        name = self._tools.get(tool)
+        if name is None:
+            raise gitlab_error("outil non fourni par ce connecteur")
+        if tool == "gitlab.create_project":
+            return await self._create_project(name, params)
+        args = dict(params)
+        if tool in _CURSOR_LISTS:
+            args.setdefault("first", PAGE_SIZE)
+            if tool == "gitlab.list_issues":
+                args["types"] = ["ISSUE"]
+        elif tool in _PAGE_LISTS:
+            args.setdefault("page", 1)
+            args.setdefault("per_page", PAGE_SIZE)
+        elif tool == "gitlab.read_file":
+            args.setdefault("ref", "HEAD")
+            args["limit"] = MAX_FILE_LINES
 
-    async def _owner_check(self, parent_id: int) -> None:
-        """Le compte connecté doit être Owner du parent, vérifié À L'APPEL (pas de racine fixe)."""
-        me, _ = await self._client.get("/user")
-        user_id = _obj(me).get("id")
-        if type(user_id) is not int:
-            raise gitlab_error("bad_response")
-        try:
-            data, _ = await self._client.get(f"/groups/{parent_id}/members/all/{user_id}")
-        except AdapterError as exc:
-            if exc.diagnostic is not None and exc.diagnostic.code == "not_found":
-                raise PermissionMissing("gitlab", TOKEN_NAME) from None  # parent ou membre inconnu
-            raise
-        level = _obj(data).get("access_level")
-        if type(level) is not int or level < OWNER:
-            raise PermissionMissing("gitlab", TOKEN_NAME)
+        async def read(call: McpCall) -> JsonValue:
+            return await call(name, args)
 
-    async def _find(self, kind: str, full_path: str) -> Obj | None:
-        try:
-            data, _ = await self._client.get(f"/{kind}/{quote(full_path, safe='')}")
-        except AdapterError as exc:
-            if exc.diagnostic is not None and exc.diagnostic.code == "not_found":
-                return None
-            raise
-        return _obj(data)
+        data = await self._server.run(read)
+        if fields := _CURSOR_LISTS.get(tool) or _PAGE_LISTS.get(tool):
+            return AdapterResult(output=_listing(data, fields))
+        if tool == "gitlab.get_project":
+            nested = data.get("project") if isinstance(data, dict) else None
+            return AdapterResult(output=_shape(nested or data, _DETAIL))
+        if tool == "gitlab.read_file":
+            return AdapterResult(output=_file(data, args))
+        raise gitlab_error("outil non fourni par ce connecteur")
 
-    async def _create(self, params: Mapping[str, JsonValue], *, group: bool) -> AdapterResult:
-        parent_id = _int(params, "parent_group_id")
+    async def _create_project(self, save: str, params: Mapping[str, JsonValue]) -> AdapterResult:
+        """Parent du référentiel, chemin vérifié, lecture, puis `save_project`.
+
+        `namespace_id` est TOUJOURS envoyé (sans lui GitLab crée dans l'espace personnel) et les
+        arguments sont construits ici un à un : aucun champ ne désigne un projet existant.
+        """
+        parent_id = params.get("parent_group_id")
+        expected = self._parents.get(parent_id) if type(parent_id) is int else None
+        if expected is None:
+            raise gitlab_error("groupe parent absent du référentiel gitlab-groups")
         name, path = params.get("name"), params.get("path")
-        pattern = _GROUP_PATH if group else _PROJECT_PATH
-        if not isinstance(name, str) or not name or len(name) > 64:
-            raise AdapterError("paramètre invalide")
-        if not isinstance(path, str) or not pattern.fullmatch(path):
-            raise AdapterError("paramètre invalide")
         boilerplate = params.get("boilerplate")
-        if not group and boilerplate not in ("go-api", "vue-web"):
-            raise AdapterError("paramètre invalide")
-        async with self._write_lock:
-            await self._owner_check(parent_id)
-            parent_raw, _ = await self._client.get(f"/groups/{parent_id}")
-            parent_path = _obj(parent_raw).get("full_path")
-            if not isinstance(parent_path, str) or not parent_path:
-                raise gitlab_error("bad_response")
-            existing = await self._find("groups" if group else "projects", f"{parent_path}/{path}")
-            created = existing is None
-            if existing is not None:
-                description = existing.get("description")
-                if not isinstance(description, str) or MARKING not in description:
-                    raise ForeignResource("ressource existante non gérée par Foreman")
-                item = existing
-            elif group:
-                body: dict[str, JsonValue] = {
-                    "parent_id": parent_id,
-                    "name": name,
-                    "path": path,
-                    "visibility": "private",
-                    "description": f"Groupe créé par Foreman ({MARKING})",
-                }
-                item = _obj(await self._client.post("/groups", body))
-            else:
-                # PoC : dépôt vide + README ; import du boilerplate : décision n°2 (ROADMAP).
-                body = {
-                    "namespace_id": parent_id,
-                    "name": name,
-                    "path": path,
-                    "visibility": "private",
-                    "initialize_with_readme": True,
-                    "description": f"Dépôt Foreman ({MARKING}) ; boilerplate {boilerplate}",
-                }
-                item = _obj(await self._client.post("/projects", body))
-        item_id, url = item.get("id"), item.get("web_url")
-        if type(item_id) is not int or not isinstance(url, str):
-            raise gitlab_error("bad_response")
-        output: dict[str, JsonValue] = {
-            ("group_id" if group else "project_id"): item_id,
-            "web_url": url,
+        if not isinstance(name, str) or not name or len(name) > 64:
+            raise gitlab_error("paramètre invalide")
+        if not isinstance(path, str) or not _PROJECT_PATH.fullmatch(path):
+            raise gitlab_error("paramètre invalide")
+        if boilerplate not in _BOILERPLATES:
+            raise gitlab_error("paramètre invalide")
+        full_path = f"{expected}/{path}"
+        body: dict[str, JsonValue] = {
+            "namespace_id": parent_id,
+            "name": name,
+            "path": path,
+            "visibility": "private",
+            "initialize_with_readme": True,
+            # PoC : dépôt avec README ; import du boilerplate : décision n°2 (ROADMAP).
+            "description": f"Dépôt Foreman ({MARKING}) ; boilerplate {boilerplate}",
         }
+
+        async def work(call: McpCall) -> tuple[dict[str, JsonValue], bool]:
+            group = await call("get_group", {"group_id": str(parent_id)})
+            if not isinstance(group, dict):
+                raise _bad_response()
+            seen = group.get("fullPath")
+            if group.get("id") != parent_id or seen != expected:
+                raise gitlab_error("le groupe parent ne correspond pas au référentiel")
+            found = await self._find(call, str(parent_id), path, full_path)
+            if found is not None:
+                return found, False  # la gateway refuse tout projet hors registre
+            saved = await call(save, body, write=True)
+            # Forme de `save_project` non capturée : retenue seulement si elle prouve le chemin,
+            # sinon relue par `list_projects` (forme observée).
+            created = _created(saved, full_path)
+            if created is None:
+                created = await self._find(call, str(parent_id), path, full_path)
+            if created is None:
+                raise gitlab_error(
+                    "création demandée mais projet introuvable : vérifiez sur GitLab avant de "
+                    "relancer"
+                )
+            return created, True
+
+        async with self._write_lock:
+            item, created = await self._server.run(work)
         verb = "créé" if created else "déjà présent"
         return AdapterResult(
-            output=output, logs=[f"{'groupe' if group else 'dépôt'} {path} {verb}"], created=created
+            output={"project_id": item["id"], "web_url": item["webUrl"]},
+            logs=[f"dépôt {path} {verb}"],
+            created=created,
         )
 
-    async def _collection(
-        self,
-        path: str,
-        params: Mapping[str, JsonValue],
-        key: str,
-        fields: tuple[str, ...],
-        extra: Mapping[str, str | int] | None = None,
-    ) -> AdapterResult:
-        data, next_page = await self._client.get(path, {**_page(params), **(extra or {})})
-        return self._wrap(key, [_pick(i, fields) for i in _list(data)], next_page)
-
-    async def _project_list(
-        self,
-        params: Mapping[str, JsonValue],
-        suffix: str,
-        key: str,
-        shape: Callable[[Obj], dict[str, JsonValue]],
-        extra: Mapping[str, str | int] | None = None,
-    ) -> AdapterResult:
-        path = f"/projects/{_int(params, 'project_id')}/{suffix}"
-        data, next_page = await self._client.get(path, {**_page(params), **(extra or {})})
-        return self._wrap(key, [shape(i) for i in _list(data)], next_page)
-
-    @staticmethod
-    def _wrap(key: str, items: list[dict[str, JsonValue]], next_page: int | None) -> AdapterResult:
-        # shortcut: filet de sécurité, les derniers éléments sont écartés (sans le dire) si la
-        # page dépasse le budget ; à revoir si le schéma de sortie gagne un indicateur.
-        while len(items) > 1 and len(json.dumps(items)) > MAX_LIST_BYTES:
-            items = items[:-1]
-        output: dict[str, JsonValue] = {key: list(items)}
-        if next_page is not None:  # absent en dernière page, comme dans le faux
-            output["next_page"] = next_page
-        return AdapterResult(output=output)
-
-    async def _read_file(self, params: Mapping[str, JsonValue]) -> AdapterResult:
-        project_id = _int(params, "project_id")
-        path = params.get("path")
-        if not isinstance(path, str) or not path or len(path) > 500 or "\x00" in path:
-            raise AdapterError("paramètre invalide")
-        if _forbidden(path):
-            raise AdapterError("fichier non lisible")
-        ref = params.get("ref")
-        if ref is None:
-            project, _ = await self._client.get(f"/projects/{project_id}")
-            ref = _obj(project).get("default_branch")
-        if not isinstance(ref, str) or not ref:
-            raise AdapterError("paramètre invalide")
-        data, _ = await self._client.get(
-            f"/projects/{project_id}/repository/files/{quote(path, safe='')}", {"ref": ref}
+    async def _find(
+        self, call: McpCall, group_id: str, path: str, full_path: str
+    ) -> dict[str, JsonValue] | None:
+        """Le projet de ce chemin exact, ou `None` si la liste est complète et ne l'a pas."""
+        data = await call(
+            "list_projects",
+            {"group_id": group_id, "search": path, "archived": "include", "first": LOOKUP_SIZE},
         )
-        item = _obj(data)
-        size = item.get("size")
-        if isinstance(size, bool) or not isinstance(size, int) or size > MAX_FILE_BYTES:
-            raise AdapterError("fichier trop volumineux")
-        encoded = item.get("content")
-        if item.get("encoding") != "base64" or not isinstance(encoded, str):
-            raise gitlab_error("bad_response")
-        try:
-            raw = base64.b64decode(encoded, validate=False)
-            if len(raw) > MAX_FILE_BYTES or b"\x00" in raw:
-                raise ValueError
-            text = raw.decode("utf-8")
-        except (binascii.Error, ValueError):
-            raise AdapterError("fichier binaire ou trop volumineux") from None
-        # Pas de masquage ligne à ligne ici : il effacerait le marqueur `BEGIN ... PRIVATE KEY`
-        # dont la gateway a besoin pour masquer le corps de la clé. La gateway masque la chaîne.
-        return AdapterResult(
-            output={
-                "path": path,
-                "ref": ref,
-                "size": size,
-                "content": text[:MAX_CONTENT_CHARS],
-                "truncated": len(text) > MAX_CONTENT_CHARS,
-            }
-        )
+        for item in _items(data):
+            match = _created(item, full_path)
+            if match is not None:
+                return match
+            if not isinstance(item, dict) or not isinstance(item.get("fullPath"), str):
+                raise _bad_response()
+        page = data.get("pageInfo") if isinstance(data, dict) else None
+        if not isinstance(page, dict) or page.get("hasNextPage") is not False:
+            raise gitlab_error("recherche incomplète : la création est refusée")
+        return None
 
     async def probe(self, token: str, name: str, call: str) -> ProbeOutcome:
-        """`token/info` : scopes et validité du jeton ; sinon l'appel déclaré (GET seul)."""
-        if token != TOKEN_NAME or not call.startswith("GET "):
-            raise gitlab_error("unsupported")
+        """Une lecture MCP à arguments fixes (`PROBES`)."""
+        declared = PROBES.get(call)
+        if token != TOKEN_NAME or declared is None:
+            raise gitlab_error("sonde non fournie par ce connecteur")
+        tool, args = declared
+
+        async def work(session: McpCall) -> JsonValue:
+            return await session(tool, args)
+
         try:
-            if call == _TOKEN_INFO:
-                info = _obj(await self._client.token_info())
-                scopes = info.get("scope")
-                found = (
-                    frozenset(s for s in scopes if isinstance(s, str))
-                    if isinstance(scopes, list)
-                    else frozenset()
-                )
-                return ProbeOutcome(ok=True, scopes=found, observed={"usable": int("mcp" in found)})
-            url = urlsplit(call.removeprefix("GET "))
-            await self._client.get(url.path, dict(parse_qsl(url.query)))
+            await self._server.run(work)
         except PermissionMissing:
             return ProbeOutcome(ok=False)
-        except AdapterError as exc:
-            if exc.diagnostic is not None and exc.diagnostic.code == "not_found":
-                return ProbeOutcome(ok=False)
-            raise
         return ProbeOutcome(ok=True)
+
+
+def _created(item: JsonValue, full_path: str) -> dict[str, JsonValue] | None:
+    """`{id, webUrl}` si `item` est le projet `full_path` (casse ignorée), sinon `None`."""
+    if not isinstance(item, dict):
+        return None
+    try:
+        shaped = _shape(item, _PROJECT)
+    except AdapterError:
+        return None
+    seen, url, item_id = shaped.get("fullPath"), shaped.get("webUrl"), shaped.get("id")
+    if not isinstance(seen, str) or seen.lower() != full_path.lower():
+        return None
+    if type(item_id) is not int or not isinstance(url, str):
+        return None
+    return {"id": item_id, "webUrl": url}

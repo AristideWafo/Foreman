@@ -56,10 +56,10 @@ async def test_s12_project_changed_invalidates_the_older_plan() -> None:
     # v3 : base à jour, exécution réussie avec des ressources réutilisées.
     final = [e.data for e in run.events if e.type == "card" and e.data.kind == "execution"][-1]
     assert final.state == "succeeded"
-    assert len(final.resources) == 6 and all(r.reused for r in final.resources)
+    assert len(final.resources) == 3 and all(r.reused for r in final.resources)
     rows = await run.state.stores.registry.list_for_project(run.project_id)
     keys = [(r.provider, r.resource_type, r.external_id) for r in rows]
-    assert len(keys) == len(set(keys)) == 6
+    assert len(keys) == len(set(keys)) == 3
     assert_invariants(run.events)
 
 

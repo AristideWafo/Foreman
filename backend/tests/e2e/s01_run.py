@@ -29,9 +29,10 @@ DEV_HEADERS, ADMIN_HEADERS = {"X-Forwarded-User": "dev"}, {"X-Forwarded-User": "
 
 
 def configure_web() -> App:
-    """Web avec `dev` (développeur) et `admin` (team_admin) : seul l'admin valide (#248)."""
+    """Web avec `dev` et `admin`, tous deux team_admin : seul `admin` valide (#248). `dev` demande
+    des créations de dépôts, irréversibles : R8 les réserve aux administrateurs."""
     os.environ["FOREMAN_AUTH_MODE"] = "proxy_header"
-    os.environ["FOREMAN_DEV_MEMBERS"] = "dev:developer,admin:team_admin"
+    os.environ["FOREMAN_DEV_MEMBERS"] = "dev:team_admin,admin:team_admin"
     try:
         return configure(Profile.WEB)
     finally:
@@ -49,6 +50,17 @@ async def _wait_for(events: EventLog, project_id: UUID, kind: str, field: str, v
     finally:
         subscription.close()
     raise AssertionError("flux fermé avant l'événement attendu")
+
+
+async def approve_twice(
+    client: httpx.AsyncClient, project_id: UUID, card: Any, headers: dict[str, str]
+) -> httpx.Response:
+    """Validation du plan (202) puis accord administrateur (R8) : rend la seconde réponse."""
+    url = f"/api/projects/{project_id}/plans/{card.plan_id}"
+    body = {"plan_hash": card.plan_hash, "decision": "approved"}
+    first = await client.post(f"{url}/approvals", json=body, headers=headers)
+    assert first.status_code == 202, first.status_code
+    return await client.post(f"{url}/admin-approvals", json=body, headers=headers)
 
 
 async def run_s01() -> tuple[App, UUID, list[AnyEvent]]:
@@ -74,11 +86,7 @@ async def run_s01() -> tuple[App, UUID, list[AnyEvent]]:
             _wait_for(state.events, project_id, "card", "state", "succeeded")
         )
         await asyncio.sleep(0)
-        approval = await client.post(
-            f"/api/projects/{project_id}/plans/{card.plan_id}/approvals",  # type: ignore[union-attr]
-            json={"plan_hash": card.plan_hash, "decision": "approved"},  # type: ignore[union-attr]
-            headers=ADMIN_HEADERS,
-        )
+        approval = await approve_twice(client, project_id, card, ADMIN_HEADERS)
         assert approval.status_code == 201
         await done
     return state, project_id, await state.events.read_after(project_id, 0)

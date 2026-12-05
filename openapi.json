@@ -2205,6 +2205,7 @@
               {
                 "enum": [
                   "registration_disabled",
+                  "registration_refused",
                   "registration_throttled",
                   "metadata_refused",
                   "unavailable"
@@ -3048,6 +3049,7 @@
                   "permission_missing",
                   "timeout",
                   "foreign_resource",
+                  "rate_limited",
                   "adapter_error",
                   "adapter_defect",
                   "invalid_output",

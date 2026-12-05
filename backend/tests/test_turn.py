@@ -85,15 +85,15 @@ async def test_turn_emits_the_contract_sequence_with_contiguous_seq() -> None:
     assert events[4]["data"] == {"status": "completed"}
 
 
-async def test_the_replayed_s01_turn_proposes_a_hashed_eight_step_pending_plan() -> None:
+async def test_the_replayed_s01_turn_proposes_a_hashed_five_step_pending_plan() -> None:
     events = await play(ReplayProvider.from_dir(catalog_dir_from_env()), "Crée Safe Eat")
     assert types(events) == ["message", "turn_status", "message", "card", "turn_status"]
     assert events[3]["data"]["kind"] == "plan"
     assert [s["title"] for s in events[3]["data"]["steps"]][:2] == [
-        "Créer le groupe safe-eat",
-        "Créer le sous-groupe backend",
+        "Créer le dépôt safe-eat-api dans foreman-demo/backend",
+        "Créer le dépôt safe-eat-web dans foreman-demo/frontend",
     ]
-    assert [s["status"] for s in events[3]["data"]["steps"]] == ["pending"] * 8
+    assert [s["status"] for s in events[3]["data"]["steps"]] == ["pending"] * 5
     card = events[3]["data"]
     assert card["status"] == "proposed" and card["approvable"] is True
     assert card["plan_hash"].startswith("sha256:") and card["plan_id"]

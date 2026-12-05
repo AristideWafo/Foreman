@@ -1,14 +1,16 @@
 tool: gitlab.create_project
-version: 1.0.0
+version: 2.0.0
 class: write_registry
-reversibility: compensable
+reversibility: irreversible        # aucun outil de suppression sur le serveur MCP : règle R8
 connector: gitlab
+backend: mcp
+mcp_tool: save_project             # écriture permise par la table fermée `MCP_WRITES`
 input:
   type: object
   required: [parent_group_id, name, path, boilerplate]
   properties:
-    parent_group_id: {type: integer}
-    name: {type: string, maxLength: 64}
+    parent_group_id: {type: integer, minimum: 1}   # un groupe du référentiel `gitlab-groups`
+    name: {type: string, minLength: 1, maxLength: 64}
     path: {type: string, pattern: "^[a-z0-9][a-z0-9-]{1,60}$"}
     boilerplate: {enum: [go-api, vue-web]}
   additionalProperties: false

@@ -22,7 +22,7 @@ cases:
       arguments: {}
 - id: s4-droit-manquant
   scenario: S4
-  tool: gitlab.create_group
+  tool: gitlab.create_project
   step: 1
   diagnostic:
     code: permission_missing
@@ -30,7 +30,7 @@ cases:
     observed: 30
     extract:
     - '403 Forbidden : insufficient permission'
-  input_sha256: 2faa991146340e2ce351b8319337b1b35d818ac9199228fb5a1676ff0a889f52
+  input_sha256: 64210bce34575ad0452c7d01533827234426b83372a1a6b355750dd5f1659a0b
   expect_tool: ask_user
   reply:
     text: 'Il manque un droit sur GitLab : je demande qui peut l''accorder.'

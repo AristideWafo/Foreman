@@ -180,7 +180,11 @@ async def register_client(
         log.warning("oauth_registration_refused status=%d", status)
         if status == 429:
             raise OAuthError("registration_throttled")
-        raise OAuthError("registration_disabled" if status < 500 else "unavailable")
+        if status >= 500:
+            raise OAuthError("unavailable")
+        # 400 (RFC 7591 §3.2.2) : la demande est refusée, ce n'est pas un réglage d'administrateur.
+        disabled = status in (401, 403, 404)
+        raise OAuthError("registration_disabled" if disabled else "registration_refused")
     data = json_object(body) or {}
     client_id = data.get("client_id")
     if not (
@@ -191,5 +195,5 @@ async def register_client(
         and data.get("token_endpoint_auth_method") in (None, "none")
     ):
         log.warning("oauth_registration_unusable")
-        raise OAuthError("registration_disabled")
+        raise OAuthError("registration_refused")
     return client_id

@@ -185,7 +185,7 @@ async def test_reads_travel_as_masked_untrusted_tool_blocks_and_names_round_trip
     first, second = transport.bodies
     names = {t["name"] for t in first["tools"]} - {"propose_plan", "ask_user"}
     assert "gitlab__list_groups" in names and not any("create_" in n for n in names)
-    assert "gitlab.create_group(" in first["system"]  # écriture décrite, jamais exposée
+    assert "gitlab.create_project(" in first["system"]  # écriture décrite, jamais exposée
     assert gateway.tools == ["gitlab.list_groups"]  # le nom revient au format du catalogue
     messages = second["messages"]
     assert [m["role"] for m in messages] == ["user", "assistant", "user"]

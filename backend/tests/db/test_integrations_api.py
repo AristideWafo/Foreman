@@ -20,9 +20,10 @@ from foreman.infra.db import tables as t
 from foreman.infra.db.connectors import PostgresConnectorStore
 from foreman.infra.db.engine import make_engine
 from foreman.infra.db.migrate import upgrade_head
+from foreman.infra.mcp.client import McpConnection
 from foreman.infra.oauth import OAuthClient
-from foreman.integrations.gitlab.client import GitLabClient
 from gitlab_oauth_fake import REGISTRATION_ID, TOKEN_ID, Clock, FakeGitLabAuthServer
+from mcp_fake import FakeGitLabMcpServer
 
 SECRET = "ZqXkWvJmQzPwYxRtNbHs"  # noqa: S105 - valeur factice, alphabet absent des identifiants
 ROUTES = [
@@ -162,7 +163,8 @@ class GitLabCom:
     """Faux gitlab.com branché à la place du réseau, avant la composition de l'application."""
 
     def __init__(self) -> None:
-        self.server = FakeGitLabAuthServer()
+        answers = {"get_user": lambda _: {"id": 5}, "list_groups": lambda _: {"nodes": []}}
+        self.server = FakeGitLabAuthServer(api=FakeGitLabMcpServer(answers))
         self.clock = Clock()
 
 
@@ -174,7 +176,7 @@ def gitlab_com(monkeypatch: pytest.MonkeyPatch) -> GitLabCom:
     monkeypatch.setenv(ENV_PUBLIC_URL, "https://foreman.test/")
     oauth = partial(OAuthClient, transport=fake.server, clock=fake.clock)
     monkeypatch.setattr(adapters, "OAuthClient", oauth)
-    monkeypatch.setattr(adapters, "GitLabClient", partial(GitLabClient, transport=fake.server))
+    monkeypatch.setattr(adapters, "McpConnection", partial(McpConnection, transport=fake.server))
     return fake
 
 
@@ -318,9 +320,9 @@ async def test_oauth_one_click_connect_probe_disconnect(
     connected = await gitlab()
     assert (connected["configured"], connected["oauth"]["error"]) == (True, None)
     assert connected["last_probe_at"]  # sonde faite au retour
-    # L'API REST refuse un jeton `mcp` : le statut le dit tant que les lectures ne sont pas en MCP.
+    # Les sondes passent par le serveur MCP : l'API REST refuserait ce jeton.
     verdicts = {r["right"]: r["verdict"] for r in connected["rights"]}
-    assert verdicts == {"connexion_valide": "ok", "lire_groupes": "missing"}
+    assert verdicts == {"connexion_valide": "ok", "lire_groupes": "ok"}
 
     assert (await client.delete(f"{GITLAB}/credentials")).status_code == 204
     after = await gitlab()
@@ -364,7 +366,7 @@ async def test_reconnecting_during_a_disconnect_is_not_left_revoked(
     assert (await leaving).status_code == 204
 
     after = await _gitlab(client)
-    assert (after["status"], after["configured"]) == ("incomplete", True)  # pas `revoked`
+    assert (after["status"], after["configured"]) == ("ok", True)  # pas `revoked`
 
 
 class FailingAudit:

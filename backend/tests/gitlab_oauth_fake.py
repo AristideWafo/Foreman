@@ -2,8 +2,8 @@
 
 Métadonnées de découverte reprises de l'essai réel (docs/spikes/gitlab-mcp/discovery.json),
 enregistrement d'un client public, code lié au challenge S256 et à usage unique, rafraîchissement
-avec rotation, `token/info`, révocation. L'API REST refuse un jeton `mcp` (403, constaté à
-l'essai), sauf si un test fournit `api`."""
+avec rotation, révocation. Une requête au jeton valide va à `api` (le serveur MCP d'un test) ;
+sans lui : 403, comme l'API REST face à un jeton `mcp` (constaté à l'essai)."""
 
 import asyncio
 import base64
@@ -129,8 +129,6 @@ class FakeGitLabAuthServer(httpx2.AsyncBaseTransport):
             return httpx2.Response(200, json={})
         if bearer not in self.access:
             return httpx2.Response(401, json={"error": "invalid_token"})
-        if path == "/oauth/token/info":
-            return httpx2.Response(200, json={"resource_owner_id": 5, "scope": ["mcp"]})
         if self.api is not None:
             return await self.api.handle_async_request(request)
         return httpx2.Response(403, json={"error": "insufficient_scope"})

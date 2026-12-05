@@ -1,18 +1,24 @@
 tool: gitlab.read_file
-version: 1.0.0
+version: 2.0.0
 class: read
 reversibility: not_applicable
 connector: gitlab
-description: "Lit un fichier texte d'un projet GitLab (480 caractères au plus, tronqué au-delà). Refuse les fichiers sensibles ou binaires."
+backend: mcp
+mcp_tool: get_repository_file
+description: "Lit le début d'un fichier texte d'un projet GitLab (480 caractères au plus). ref : HEAD pour la branche par défaut. Fichiers d'environnement et de clés refusés."
 input:
   type: object
-  required: [project_id, path]
+  required: [project_id, file_path]
   properties:
-    project_id: {type: integer, minimum: 1}
-    path: {type: string, minLength: 1, maxLength: 500, pattern: "^(?!.*\\.\\.)[^\\x00]+$"}
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    file_path: {type: string, minLength: 1, maxLength: 500, pattern: "^(?!.*\\.\\.)[^\\x00]+$"}
     ref: {type: string, minLength: 1, maxLength: 255}
   additionalProperties: false
-output: {path: string, ref: string, size: integer, content: string, truncated: boolean}
+output:
+  filePath: string
+  ref: string
+  content: string
+  truncated: boolean
 scope: {kind: read}
 redact: []
 timeout_s: 15
