@@ -451,6 +451,14 @@ async def unknown_property() -> tuple[World, Refusal]:
     return world, Refusal(call_for(started, params=params), "invalid_params")
 
 
+async def text_carries_a_quick_action() -> tuple[World, Refusal]:
+    step = project_step(1, BACKEND, "safe-eat")
+    step["params"] = {**step["params"], "name": "  /merge"}  # type: ignore[dict-item]
+    world = make_world()
+    started = await start(world, [step])  # plan écrit sans passer par la planification
+    return world, Refusal(call_for(started), "invalid_params")
+
+
 async def call_differs_from_the_step() -> tuple[World, Refusal]:
     world = make_world()
     started = await start(world, ONE_PROJECT)
@@ -677,6 +685,7 @@ async def model_cost_is_spent() -> tuple[World, Refusal]:
     "scenario",
     [
         unknown_property,
+        text_carries_a_quick_action,
         call_differs_from_the_step,
         key_differs_from_the_step,
         tool_differs_from_the_step,

@@ -33,6 +33,7 @@ from foreman.core.events import (
     SkillRef,
     ToolClass,
 )
+from foreman.core.gateway.free_text import refused_text
 from foreman.core.gateway.scope import gitlab_parents
 from foreman.core.policy.matrix import effective_level
 from foreman.core.references import (
@@ -247,6 +248,10 @@ def _check_params(
     un échec en cours d'exécution. Le schéma du paramètre n'est pas appliqué à la valeur résolue
     (la gateway le fait à l'exécution) ; les autres paramètres le sont.
     """
+    if refused_text(
+        tool.tool, params, secrets=True
+    ):  # avant le hash : le texte approuvé est le texte publié
+        raise InvalidPlan
     properties = tool.input.get("properties")
     skipped: set[str] = set()
     for key, value in params.items():

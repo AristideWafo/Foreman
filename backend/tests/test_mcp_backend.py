@@ -46,7 +46,9 @@ async def test_the_only_mcp_write_is_frozen_closed_and_never_reachable_from_the_
     # Table figée : l'élargir se voit dans ce test, donc en relecture.
     assert dict(MCP_WRITES) == {
         "gitlab.create_project": McpWrite(
-            "save_project", frozenset({"parent_group_id", "name", "path", "boilerplate"})
+            "save_project",
+            frozenset({"parent_group_id", "name", "path", "boilerplate"}),
+            free_text=frozenset({"name"}),
         )
     }
     declared = real_catalog().tools["gitlab.create_project"].model_dump(by_alias=True)

@@ -52,13 +52,17 @@ class McpWrite:
 
     mcp_tool: str
     inputs: frozenset[str]
+    # Champs écrits tels quels chez le fournisseur : soumis à `gateway/free_text.py`.
+    free_text: frozenset[str] = frozenset()
 
 
 # Liste FERMÉE des écritures MCP (figée par test) : toute autre écriture `backend: mcp` est refusée
 # au chargement. Aucun paramètre ne désigne une ressource existante : ces outils créent seulement.
 MCP_WRITES: Final[Mapping[str, McpWrite]] = {
     "gitlab.create_project": McpWrite(
-        "save_project", frozenset({"parent_group_id", "name", "path", "boilerplate"})
+        "save_project",
+        frozenset({"parent_group_id", "name", "path", "boilerplate"}),
+        free_text=frozenset({"name"}),
     ),
 }
 # Liste FERMÉE des lectures MCP (figée par test). La classe `read` d'un YAML ne prouve rien : un
