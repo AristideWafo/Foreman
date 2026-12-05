@@ -49,6 +49,14 @@ Bornes :
 uv run --no-project python scripts/essai_gitlab_mcp.py --groupe <id> --projet <id> --fichier README.md
 ```
 
+Formes des écritures (#399) : sur un projet **bac à sable** d'un groupe du référentiel, avec deux branches différant
+d'au moins un commit, Foreman arrêté. La commande **écrit** dans GitLab (ticket confidentiel, merge request brouillon,
+CI du projet possible) après confirmation ; fermez les deux ensuite.
+
+```sh
+uv run --no-project python scripts/essai_gitlab_mcp.py --projet <id> --ecrire --source <branche> --cible main
+```
+
 ## Connexion en un clic
 
 Administration > Intégrations > « Connecter » (réservé à l'`org_admin`, mode `session`). Aucun identifiant ni secret à

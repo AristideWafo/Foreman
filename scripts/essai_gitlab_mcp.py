@@ -5,7 +5,7 @@ Lot 0 de docs/plans/gitlab-mcp-un-clic.md.
 
 Script autonome (bibliothèque standard seulement), jamais importé par l'application, lancé par le
 propriétaire : découverte, enregistrement automatique du client, autorisation dans le navigateur,
-liste des outils, un rafraîchissement, puis révocation. Il n'écrit rien dans GitLab.
+liste des outils, un rafraîchissement, puis révocation. Sans --ecrire, il n'écrit rien dans GitLab.
 
 Aucun jeton, code ou secret n'est affiché ni écrit : les réponses d'outils sont réduites
 à leur forme (clés et types), et les fichiers sont refusés s'ils contiennent une valeur sensible.
@@ -14,8 +14,14 @@ Avec --groupe et --projet, il relève aussi la forme des lectures de Foreman, un
 espacés (le serveur limite le débit) et arrêtés au premier HTTP 429. `save_project` n'est jamais
 appelé : sa réponse ne se relève pas en lecture seule.
 
+Avec --ecrire (lot 0 des écritures, #399), après confirmation, il crée dans un projet BAC À SABLE un
+ticket confidentiel et une merge request brouillon entre deux branches existantes, relève la forme
+des réponses et vérifie que la recherche retrouve un marqueur placé en commentaire HTML. Fermez-les
+ensuite à la main. Ouvrir la merge request peut déclencher la CI du projet.
+
     uv run --no-project python scripts/essai_gitlab_mcp.py [--groupe ID_OU_CHEMIN] \
-        [--projet ID_OU_CHEMIN] [--fichier README.md]
+        [--projet ID_OU_CHEMIN] [--fichier README.md] \
+        [--ecrire --source BRANCHE --cible BRANCHE]
 """
 
 import argparse
@@ -318,6 +324,10 @@ def call_shape(mcp, name, arguments):
         result = mcp.send("tools/call", {"name": name, "arguments": arguments})
     except Stop as stop:
         return {"erreur": str(stop)}
+    return result_shape(result)
+
+
+def result_shape(result):
     contents = []
     for item in result.get("content", []):
         try:
@@ -354,6 +364,57 @@ def planned_reads(group, project, file_path):
     return calls
 
 
+def write_trial(mcp, args, report, names):
+    """Un ticket et une merge request d'essai. Seules les formes et des oui/non sont gardés."""
+    marker = f"essai-{secrets.token_hex(8)}"
+    title = f"Essai Foreman {secrets.token_hex(4)}"  # sert à reconnaître la ressource retrouvée
+    project = args.projet
+    comment = f"<!-- managed-by=foreman key={marker} -->"
+    description = f"Ticket ou demande d'essai, à fermer.\n\n{comment}"
+    steps = (
+        (
+            "save_work_item",
+            {"project_id": project, "type_name": "Issue", "title": title, "confidential": True},
+            "list_work_items",
+            {"project_id": project, "types": ["ISSUE"], "search": marker, "first": 5},
+        ),
+        (
+            "save_merge_request",
+            {
+                "project_id": project,
+                "title": f"Draft: {title}",  # un brouillon ne peut pas être fusionné par mégarde
+                "source_branch": args.source,
+                "target_branch": args.cible,
+            },
+            "list_merge_requests",
+            {"project_id": project, "state": "opened", "search": marker, "first": 5},
+        ),
+    )
+    for save, arguments, search, query in steps:
+        if save not in names or search not in names:
+            print(f"outil absent : {save} ou {search}")
+            continue
+        time.sleep(PAUSE_S)
+        found = call_shape(mcp, save, {**arguments, "description": description})
+        report["formes"][save] = found
+        outcome = report["resultat"].setdefault("ecriture", {}).setdefault(save, {})
+        outcome["reussie"] = "erreur" not in found and not found["isError"]
+        if not outcome["reussie"]:
+            print(f"écriture refusée : {save}. Vérifiez sur GitLab avant de relancer.")
+            continue
+        time.sleep(PAUSE_S)
+        try:
+            result = mcp.send("tools/call", {"name": search, "arguments": query})
+        except Stop as stop:
+            outcome["recherche_du_marqueur"] = str(stop)
+            continue
+        report["formes"][f"{search} (recherche)"] = result_shape(result)
+        seen = json.dumps(result, ensure_ascii=False)
+        outcome["recherche_du_marqueur"] = title in seen
+        print(f"créé par {save} ; retrouvé par la recherche : {title in seen}")
+    print(f"\nFermez à la main le ticket et la merge request « {title} ».")
+
+
 def explore(mcp, args, report):
     hello = {"name": "foreman-essai", "version": "0"}
     mcp.send("initialize", {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": hello})
@@ -377,6 +438,8 @@ def explore(mcp, args, report):
             print("Limite de débit atteinte : relevé arrêté, réessayez plus tard.")
             break
         print(f"forme relevée : {name}")
+    if args.ecrire:
+        write_trial(mcp, args, report, names)
 
 
 def write(folder, report):
@@ -462,7 +525,22 @@ def main():
     parser.add_argument(
         "--attente", type=int, default=300, help="secondes d'attente du retour navigateur"
     )
+    parser.add_argument(
+        "--ecrire", action="store_true", help="crée un ticket et une merge request d'essai"
+    )
+    parser.add_argument("--source", help="avec --ecrire : branche existante à proposer")
+    parser.add_argument("--cible", help="avec --ecrire : branche de destination")
     args = parser.parse_args()
+    if args.ecrire:
+        if not (args.projet and args.source and args.cible) or args.source == args.cible:
+            parser.error("--ecrire exige --projet, --source et --cible différentes")
+        answer = input(
+            f"Écrire dans « {args.projet} » (ticket et merge request ; la CI du projet peut "
+            "démarrer) ? Retapez le projet pour confirmer : "
+        )
+        if answer.strip() != args.projet:
+            print("Annulé : rien n'a été fait.")
+            return 1
     report = {"decouverte": {}, "outils": [], "formes": {}, "resultat": {}}
     code = 0
     try:
