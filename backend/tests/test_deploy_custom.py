@@ -165,6 +165,7 @@ STUB_DOCKER = r"""#!/usr/bin/env bash
 echo "profiles=${COMPOSE_PROFILES:-} $*" >> "$STUB_LOG"
 case "$*" in
   "compose version --short") echo "${STUB_COMPOSE_VERSION:-2.29.0}" ;;
+  "images "*) [[ -n "${STUB_IMAGES:-}" ]] && cat "$STUB_IMAGES" ;;
   *" ps --status running --services"*) [[ -n "${STUB_DB_RUNNING:-}" ]] && echo db ;;
   *" exec "*)
     echo "debut-de-dump"
@@ -283,7 +284,7 @@ def run_deploy_with_db(
 ) -> subprocess.CompletedProcess[str]:
     env = stub_docker(tmp_path, **stub)
     project_dir = tmp_path / "opt" / "mon-app"
-    project_dir.mkdir(parents=True)
+    project_dir.mkdir(parents=True, exist_ok=True)
     (project_dir / ".env").write_text(env_file)
     return subprocess.run(  # noqa: S603
         ["bash", str(SCRIPT), "--with-db", "mon-app", IMAGE],  # noqa: S607
@@ -391,6 +392,25 @@ def test_first_deployment_has_nothing_to_dump(tmp_path: Path) -> None:
     result = run_deploy_with_db(tmp_path, DB_ENV + GOOD_URL)  # db ne tourne pas encore
     assert result.returncode == 0, result.stderr
     assert " exec " not in (tmp_path / "docker.log").read_text()
+
+
+def test_old_images_are_removed_but_never_the_current_previous_or_recent_ones(
+    tmp_path: Path,
+) -> None:
+    def ref(char: str) -> str:
+        return f"ghcr.io/aristidewafo/foreman@sha256:{char * 64}"
+
+    listed = tmp_path / "images"  # de la plus récente à la plus ancienne
+    listed.write_text("".join(f"{ref(c)}\n" for c in "bcde9a8") + "autre@<none>\n")
+    project_dir = tmp_path / "opt" / "mon-app"
+    project_dir.mkdir(parents=True)
+    (project_dir / ".current-image").write_text(ref("9"))  # version précédente : retour arrière
+    result = run_deploy_with_db(tmp_path, DB_ENV + GOOD_URL, STUB_IMAGES=str(listed))
+    assert result.returncode == 0, result.stderr
+    log = (tmp_path / "docker.log").read_text().splitlines()
+    removed = [line.split(" rmi ")[1] for line in log if " rmi " in line]
+    assert removed == [ref("e"), ref("8")]  # `a` est l'image déployée (IMAGE)
+    assert not any("rmi -f" in line or "prune" in line for line in log)
 
 
 def test_dry_run_is_honoured_through_ssh_original_command() -> None:

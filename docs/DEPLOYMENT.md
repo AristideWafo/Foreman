@@ -205,6 +205,10 @@ deploy-custom.sh [--with-db] [<projet>] <image@sha256:digest>   # un seul argume
 envoyée par le workflow ; définir `FOREMAN_PROJECT` dans l'environnement de l'utilisateur de déploiement pour
 choisir le répertoire `/opt/<projet>`.
 
+Après un déploiement sain, le script supprime les anciennes images **de ce dépôt** : restent les 3 plus récentes,
+l'image déployée et la précédente. Le script installé sur le serveur (`/opt/deploy/deploy-custom.sh`) n'est pas mis à
+jour par le workflow : recopiez-le après chaque changement.
+
 ### Base de données (`--with-db`)
 
 Le workflow `deploy.yml` lance `deploy --with-db <projet> <image@sha256:…>` : le service `db` démarre avec l'application.
