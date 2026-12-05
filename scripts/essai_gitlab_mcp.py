@@ -54,13 +54,14 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def http(method, url, *, headers=None, data=None):
+    limit = MAX_BODY  # relu à chaque appel : `essai_mcp.py` l'augmente
     request = urllib.request.Request(url, data=data, method=method, headers=headers or {})
     request.add_header("User-Agent", "foreman-essai-mcp")
     try:
         with _OPENER.open(request, timeout=30) as response:
-            return response.status, response.headers, response.read(MAX_BODY)
+            return response.status, response.headers, response.read(limit)
     except urllib.error.HTTPError as error:
-        return error.code, error.headers, error.read(MAX_BODY)
+        return error.code, error.headers, error.read(limit)
     except (urllib.error.URLError, TimeoutError) as error:
         raise Stop(f"{url.split('?')[0]} injoignable ({type(error).__name__})") from None
 
@@ -207,18 +208,21 @@ def token_request(server, client, fields):
     return tokens
 
 
-def authorize(server, client, redirect_uri, port, timeout):
+def authorize(server, client, redirect_uri, port, timeout, *, scope="mcp", resource=None):
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
     SENSITIVE.add(verifier)
     challenge = (
         base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     )
+    extra = {"resource": resource} if resource else {}  # RFC 8707
+    if scope:
+        extra["scope"] = scope
     query = urllib.parse.urlencode(
         {
+            **extra,
             "response_type": "code",
             "client_id": client["client_id"],
             "redirect_uri": redirect_uri,
-            "scope": "mcp",
             "state": state,
             "code_challenge": challenge,
             "code_challenge_method": "S256",
@@ -248,6 +252,7 @@ def authorize(server, client, redirect_uri, port, timeout):
             "code": result["code"],
             "redirect_uri": redirect_uri,
             "code_verifier": verifier,
+            **({"resource": resource} if resource else {}),
         },
     )
 
