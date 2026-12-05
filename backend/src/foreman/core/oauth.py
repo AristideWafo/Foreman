@@ -23,6 +23,14 @@ OAuthErrorCode = Literal[
     "storage",
 ]
 
+# Raison affichable d'une connexion qui n'a pas pu démarrer (liste fermée, sans détail fournisseur).
+OAuthSetupError = Literal[
+    "registration_disabled",  # le fournisseur refuse l'enregistrement automatique
+    "registration_throttled",  # trop d'enregistrements demandés
+    "metadata_refused",  # métadonnées du fournisseur absentes ou non conformes
+    "unavailable",  # fournisseur injoignable
+]
+
 
 # Écriture du statut et de l'audit par l'appelant, exécutée SOUS le verrou du jeton : l'ordre des
 # statuts suit alors celui des jetons.

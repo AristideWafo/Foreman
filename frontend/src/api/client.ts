@@ -27,7 +27,6 @@ export type IntegrationView = components["schemas"]["IntegrationView"];
 export type IntegrationTestResult = components["schemas"]["IntegrationTestResult"];
 export type RightView = components["schemas"]["RightView"];
 export type OAuthView = components["schemas"]["OAuthView"];
-type OAuthClientBody = components["schemas"]["OAuthClientRequest"];
 type OAuthStart = components["schemas"]["OAuthStartResponse"];
 export type MemberRole = components["schemas"]["SetRoleRequest"]["role"];
 
@@ -163,14 +162,6 @@ export const setCredentials = (v: { connector: string; token: string; name?: str
 
 export const revokeCredentials = (connector: string) =>
   request<void>(adminPath(`integrations/${seg(connector)}/credentials`), { method: "DELETE" });
-
-/** Le secret part dans le corps seulement : jamais dans l'URL, jamais relu. */
-export const setOAuthClient = (connector: string, body: OAuthClientBody) =>
-  request<void>(adminPath(`integrations/${seg(connector)}/oauth/client`), {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
 
 export const startOAuth = (connector: string) =>
   request<OAuthStart>(adminPath(`integrations/${seg(connector)}/oauth/start`), { method: "POST" });

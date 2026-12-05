@@ -192,7 +192,7 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
                       ? {
                           title: `Déconnecter ${connector} ?`,
                           description:
-                            "Foreman ne pourra plus utiliser ce connecteur tant qu'il n'est pas reconnecté. L'application OAuth enregistrée est conservée.",
+                            "Foreman ne pourra plus utiliser ce connecteur tant qu'il n'est pas reconnecté.",
                           confirmLabel: "Déconnecter",
                           run: disconnect,
                         }
@@ -224,7 +224,6 @@ function ConfigurableRow({ integration }: { integration: IntegrationView }) {
       {oauth && integration.oauth ? (
         <OAuthConnection
           connector={connector}
-          oauth={integration.oauth}
           reconnect={integration.configured || integration.status === "reauth_required"}
         />
       ) : null}

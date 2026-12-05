@@ -58,7 +58,6 @@ from foreman.surfaces.web.schemas import (
     IntegrationView,
     LlmView,
     ModelOption,
-    OAuthClientRequest,
     OAuthStartResponse,
     OAuthView,
     PermissionView,
@@ -188,12 +187,7 @@ def add_integration_routes(
                 for m in declared_models()
             ]
             llm = LlmView(models=models, model=chosen)
-        oauth = None
-        if (client := app.oauth.get(connector)) is not None:
-            oauth = OAuthView(
-                client_configured=await client.client_configured(),
-                redirect_uri=client.redirect_uri,
-            )
+        oauth = OAuthView() if connector in app.oauth else None
         return IntegrationView(
             connector=connector,
             kind="llm" if connector == LLM else "connector",
@@ -283,65 +277,17 @@ def add_integration_routes(
                 await record()
         return Response(status_code=204)
 
-    @router.put(
-        "/integrations/{connector}/oauth/client",
-        status_code=204,
-        responses=_TOO_MANY,
-        tags=["integrations"],
-    )
-    async def set_oauth_client(
-        connector: str,
-        body: OAuthClientRequest,
-        actor: Caller,
-        scope: Scope,
-    ) -> Response:
-        """Application OAuth du fournisseur : le secret est en écriture seule."""
-        org_only(scope)
-        client = oauth_of(connector)
-        secret = body.client_secret.get_secret_value()
-        if any(c.isspace() for c in body.client_id + secret):
-            raise ApiError(422, "invalid_request")
-        throttle("set", actor)
-        with refusals(), _storage():
-            record = partial(
-                store().save_change,
-                connector,
-                declared(connector),
-                "oauth.client.set",
-                {},
-                actor.user_id,
-            )
-            await client.set_client(
-                body.client_id, body.client_secret, created_by=str(actor.user_id), record=record
-            )
-        return Response(status_code=204)
-
     @router.post(
         "/integrations/{connector}/oauth/start",
         response_model=OAuthStartResponse,
         responses=_TOO_MANY,
         tags=["integrations"],
     )
-    async def start_oauth(
-        connector: str,
-        request: Request,
-        actor: Caller,
-        scope: Scope,
-    ) -> OAuthStartResponse:
-        """URL d'autorisation, liée à cette session. 409 si l'application OAuth manque."""
+    async def start_oauth(connector: str, actor: Caller, scope: Scope) -> OAuthStartResponse:
         org_only(scope)
-        client = oauth_of(connector)
+        oauth_of(connector)
         throttle("set", actor)
-        try:
-            url = await client.authorize_url(
-                session_hash=token_hash(request.state.session_token), user_id=actor.user_id
-            )
-        except OAuthError as exc:
-            if exc.code == "client_missing":
-                raise ApiError(409, "conflict") from None
-            log.warning("oauth_start_failed code=%s", exc.code)
-            raise ApiError(500, "internal_error") from None
-        return OAuthStartResponse(authorize_url=url)
+        raise ApiError(501, "not_implemented")
 
     @router.get(
         "/integrations/{connector}/oauth/callback",

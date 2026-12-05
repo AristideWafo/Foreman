@@ -25,6 +25,7 @@ from foreman.core.events import (
     StepStatus,
 )
 from foreman.core.identity import Role
+from foreman.core.oauth import OAuthSetupError
 from foreman.core.projects import Project
 
 
@@ -304,22 +305,13 @@ class SetModelRequest(BaseModel):
     model: Annotated[str, Field(min_length=1, max_length=64)]
 
 
-class OAuthClientRequest(BaseModel):
-    """Application OAuth du fournisseur. Le secret est en écriture seule : jamais renvoyé."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    client_id: Annotated[str, Field(min_length=1, max_length=200)]
-    client_secret: Annotated[SecretStr, Field(min_length=1, max_length=512)]
-
-
 class OAuthStartResponse(BaseModel):
     authorize_url: str  # page d'autorisation du fournisseur, à ouvrir par le navigateur
 
 
 class OAuthView(BaseModel):
-    client_configured: bool  # l'identifiant et le secret ne sont jamais rendus
-    redirect_uri: str  # à déclarer à l'identique chez le fournisseur
+    connected_as: str | None = None  # compte connecté chez le fournisseur, s'il est connu
+    error: OAuthSetupError | None = None  # pourquoi la dernière connexion n'a pas démarré
 
 
 class RightView(BaseModel):

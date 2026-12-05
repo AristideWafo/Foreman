@@ -86,26 +86,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/integrations/{connector}/oauth/client": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Oauth Client
-         * @description Application OAuth du fournisseur : le secret est en écriture seule.
-         */
-        put: operations["set_oauth_client_api_admin_integrations__connector__oauth_client_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/admin/integrations/{connector}/oauth/start": {
         parameters: {
             query?: never;
@@ -115,10 +95,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Start Oauth
-         * @description URL d'autorisation, liée à cette session. 409 si l'application OAuth manque.
-         */
+        /** Start Oauth */
         post: operations["start_oauth_api_admin_integrations__connector__oauth_start_post"];
         delete?: never;
         options?: never;
@@ -1528,19 +1505,6 @@ export interface components {
              */
             team_id: string;
         };
-        /**
-         * OAuthClientRequest
-         * @description Application OAuth du fournisseur. Le secret est en écriture seule : jamais renvoyé.
-         */
-        OAuthClientRequest: {
-            /** Client Id */
-            client_id: string;
-            /**
-             * Client Secret
-             * Format: password
-             */
-            client_secret: string;
-        };
         /** OAuthStartResponse */
         OAuthStartResponse: {
             /** Authorize Url */
@@ -1548,10 +1512,10 @@ export interface components {
         };
         /** OAuthView */
         OAuthView: {
-            /** Client Configured */
-            client_configured: boolean;
-            /** Redirect Uri */
-            redirect_uri: string;
+            /** Connected As */
+            connected_as?: string | null;
+            /** Error */
+            error?: ("registration_disabled" | "registration_throttled" | "metadata_refused" | "unavailable") | null;
         };
         /**
          * PermissionCardData
@@ -2375,93 +2339,6 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             303: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Non authentifié (`unauthenticated`) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Droits insuffisants ou CSRF (`forbidden`) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Introuvable ou mode `session` inactif */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `last_admin`, `last_team_admin`, `invalid_invitation` ou `conflict` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Requête invalide */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Trop de demandes (`too_many_requests`) */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Capacité atteinte */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    set_oauth_client_api_admin_integrations__connector__oauth_client_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                connector: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OAuthClientRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
                 headers: {
                     [name: string]: unknown;
                 };

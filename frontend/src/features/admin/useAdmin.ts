@@ -14,7 +14,6 @@ import {
   setAnthropicModel,
   setCredentials,
   setMemberRole,
-  setOAuthClient,
   startOAuth,
   testIntegration,
   type MemberRole,
@@ -104,10 +103,6 @@ function useSecretSave<V>(send: (v: V) => Promise<void>) {
 }
 
 export const useSetCredentials = () => useSecretSave(setCredentials);
-export const useSetOAuthClient = () =>
-  useSecretSave((v: { connector: string; client_id: string; client_secret: string }) =>
-    setOAuthClient(v.connector, { client_id: v.client_id, client_secret: v.client_secret }),
-  );
 
 /** Demande l'URL d'autorisation et y navigue, en `https` seulement. */
 export function useStartOAuth() {
