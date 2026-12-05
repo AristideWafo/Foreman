@@ -51,3 +51,17 @@ réservé au poste local.
 
 À vérifier au premier lancement : Foreman passe `statement_timeout` en option de connexion, ce que le pooler
 pourrait ignorer ou refuser.
+
+## Groupes GitLab réels (création de projets)
+
+Foreman ne crée des projets que dans les groupes listés. Le dépôt est public : gardez les vôtres hors du dépôt.
+
+```bash
+mkdir -p ~/.foreman
+cp -n catalog/referentiels/gitlab-groups.yaml ~/.foreman/gitlab-groups.yaml
+```
+
+Remplacez dans `~/.foreman/gitlab-groups.yaml` les deux lignes de `groups` par vos groupes (`id` : « Group ID » sur
+la page du groupe ; `full_path` : le chemin dans l'adresse ; `kind` : `backend` ou `frontend`), puis relancez
+`scripts/lancer-local.sh`.
+

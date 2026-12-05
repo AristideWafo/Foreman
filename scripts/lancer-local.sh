@@ -7,6 +7,18 @@ cd "$(dirname "$0")/.."
 if grep -qE '^FOREMAN_DATABASE_URL=.*(A_REMPLIR|MOT_DE_PASSE)' .env.local; then
   echo "Remplacez MOT_DE_PASSE dans .env.local"; exit 1
 fi
+# Groupes GitLab réels, hors du dépôt (public) : copie temporaire du catalogue où seul ce fichier
+# change. La variable exportée l'emporte sur celle de .env.local.
+GROUPES="${FOREMAN_GROUPES:-$HOME/.foreman/gitlab-groups.yaml}"
+if [ -f "$GROUPES" ]; then
+  CATALOGUE="$(mktemp -d)"
+  cp -R catalog/. "$CATALOGUE"
+  cp "$GROUPES" "$CATALOGUE/referentiels/gitlab-groups.yaml"
+  export FOREMAN_CATALOG_DIR="$CATALOGUE"
+  echo "Groupes GitLab : $GROUPES"
+else
+  echo "Pas de $GROUPES : groupes fictifs du dépôt (lectures possibles, création refusée)."
+fi
 make install
 (cd frontend && pnpm build)
 cd backend
