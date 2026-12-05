@@ -1,0 +1,51 @@
+{
+  "projet": "Foreman",
+  "date": "2026-12-05T09:00:00+01:00",
+  "depot": "https://github.com/AristideWafo/Foreman",
+  "resume": "GitLab par MCP est codé et sa CI est verte (PR #395, brouillon). Rien n'est fusionné dans prod. La branche GitLab par MCP n'a pas été essayée contre gitlab.com ; seul le script d'essai l'a été.",
+
+  "fait": [
+    {"sujet": "Lancement local avec Supabase", "detail": "Application lancée sur le poste", "pr": [364], "fusionne": false},
+    {"sujet": "GitLab OAuth avec application saisie à la main", "detail": "Remplacé par la connexion en un clic ; une partie du code est reprise dans #395", "pr": [377, 378, 379, 380, 381, 382], "fusionne": false},
+    {"sujet": "Boucle agent Strands", "detail": "Codée et évaluée, pas essayée avec un vrai modèle", "pr": [383, 384], "fusionne": false},
+    {"sujet": "Socle MCP", "detail": "Repris dans #395", "pr": [385], "fusionne": false},
+    {"sujet": "Essai réel du serveur MCP GitLab", "detail": "Réussi : enregistrement automatique, adresse de retour localhost, client public, rafraîchissement et révocation. API REST refusée (403). Limite de débit observée (429).", "tickets": [387], "pr": [394], "fusionne": false},
+    {"sujet": "Bouton « Connecter GitLab » sans identifiant ni secret", "tickets": [388, 389, 391], "pr": [395], "fusionne": false},
+    {"sujet": "Lectures GitLab par MCP et création de projet par MCP", "detail": "Création de groupe retirée ; contrôle Owner remplacé (décision « B »)", "tickets": [390, 392], "pr": [395], "fusionne": false},
+    {"sujet": "Compétence et prompt système sans création de groupe", "detail": "Appliqués par le propriétaire (commit 0651efc) ; CI verte", "pr": [395], "fusionne": false},
+    {"sujet": "Faille : écriture MCP déclarable comme lecture", "detail": "Corrigée par une liste fermée des lectures", "pr": [395], "fusionne": false},
+    {"sujet": "Groupes GitLab réels hors du dépôt", "detail": "~/.foreman/gitlab-groups.yaml, lu par scripts/lancer-local.sh", "pr": [395], "fusionne": false},
+    {"sujet": "Script d'essai Cloudflare et OVH", "detail": "Testé contre un faux serveur seulement", "tickets": [365], "pr": [396], "fusionne": false},
+    {"sujet": "Auteurs GitLab affichés « [masqué] »", "detail": "Corrigé ; zone sensible à relire", "pr": [397], "fusionne": false}
+  ],
+
+  "en_attente_de_vous": [
+    {"ordre": 1, "action": "Créer et remplir ~/.foreman/gitlab-groups.yaml avec vos vrais groupes", "aide": "docs/LOCAL.md", "debloque": "Création de projets"},
+    {"ordre": 2, "action": "Sauvegarder la base, lancer la branche feat/gitlab-un-clic, cliquer sur « Connecter GitLab », demander une liste de projets", "attention": "La migration 0010 supprime la connexion GitLab enregistrée", "debloque": "Validation réelle de #395"},
+    {"ordre": 3, "action": "Relever les formats de réponse inconnus : scripts/essai_gitlab_mcp.py --groupe ID --projet ID --fichier README.md", "debloque": "Fiabilisation des lectures et de la création"},
+    {"ordre": 4, "action": "Essayer Cloudflare et OVH : scripts/essai_mcp.py cloudflare, puis ovh (droits de lecture seulement)", "tickets": [365], "debloque": "Lectures Cloudflare et OVH"},
+    {"ordre": 5, "action": "Essayer Strands avec un vrai modèle", "tickets": [374], "debloque": "Fusion de #384"},
+    {"ordre": 6, "action": "Relire et fusionner les PR", "pr": [364, 394, 395, 396, 397]},
+    {"ordre": 7, "action": "Décider de la fermeture des anciens tickets et PR remplacés (OAuth manuel, création de groupes)", "pr": [340, 386], "tickets": [331, 332, 333, 334, 335, 336, 337, 375]}
+  ],
+
+  "manque": [
+    {"sujet": "Lectures OVH par MCP", "tickets": [368], "bloque_par": "Essai OVH"},
+    {"sujet": "Lectures Cloudflare par MCP", "tickets": [370], "bloque_par": "Essai Cloudflare"},
+    {"sujet": "Réunir la boucle Strands avec GitLab par MCP", "bloque_par": "Rien depuis l'application du texte ; le prompt a changé de fichier dans la branche Strands, à reporter"},
+    {"sujet": "Essai sur l'adresse de production et documentation finale", "tickets": [393]},
+    {"sujet": "Import des modèles de code à la création", "detail": "Le projet est créé avec un README seulement"},
+    {"sujet": "Affichage du compte GitLab connecté", "detail": "connected_as reste vide"},
+    {"sujet": "Captures d'écran et essai du bouton dans un navigateur", "detail": "Vérifié par tests de rendu seulement"},
+    {"sujet": "Connexion à Foreman avec Google ou GitLab", "detail": "Évoquée, non décidée"},
+    {"sujet": "Publication d'une image", "detail": "À vérifier avec la PR #363", "pr": [363]}
+  ],
+
+  "limites_connues": [
+    "Les lectures GitLab portent sur tout ce que voit le compte connecté, pas seulement sur les groupes autorisés.",
+    "La liste des groupes autorisés n'est pas cloisonnée par équipe.",
+    "La création de projet est irréversible : plan puis approbation administrateur ; refusée à un développeur d'équipe partagée.",
+    "Si la réponse de GitLab est perdue après une création, la relance s'arrête avec foreign_resource : vérifier sur GitLab.",
+    "Les formats de réponse des branches, pipelines, merge requests, tickets, fichiers, détail et création de projet n'ont pas été observés."
+  ]
+}
