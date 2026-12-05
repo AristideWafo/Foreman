@@ -1,1 +1,1 @@
-"""Fournisseur Strands Agents derrière le port `Provider` (couche modèle seulement, ADR 0004)."""
+"""Boucle d'agent Strands derrière le port `AgentLoop` (ADR 0006) et modèle de rejeu."""

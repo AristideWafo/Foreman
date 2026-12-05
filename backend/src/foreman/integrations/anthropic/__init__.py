@@ -1,1 +1,1 @@
-"""Fournisseur Anthropic derrière le port `Provider`."""
+"""Anthropic : modèles déclarés, prompt, outils de contrôle et sonde."""

@@ -295,6 +295,14 @@ test("S10, team_admin : boutons « Approuver » et « Refuser » ; approuvée, p
   expect(screen.queryByRole("button", { name: "Approuver" })).toBeNull();
 });
 
+test("règle R8 en staging : la carte parle d'irréversible, pas de production", () => {
+  stubMe("developer");
+  renderCards(replay(LAST_SEQ)); // S01 : créations irréversibles en staging
+  const card = screen.getByRole("group", { name: "Approbation administrateur" });
+  expect(card).toHaveTextContent("Ce plan contient une action irréversible");
+  expect(card).not.toHaveTextContent("production");
+});
+
 // --- Critère de fin : S11, la carte d'exécution marque les ressources déjà présentes ------------------------
 
 test("S11, rejeu : 3 badges « déjà présente » et 5 étapes réussies sur la dernière carte d'exécution", () => {

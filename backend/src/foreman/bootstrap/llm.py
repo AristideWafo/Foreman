@@ -19,19 +19,19 @@ from foreman.core.llm import (
     LLM_KEY_KIND,
     LLM_MODEL_ID,
     LLM_MODEL_KIND,
-    LLM_PROVIDER_ID,
-    LLM_PROVIDER_KIND,
-    LLM_PROVIDERS,
     LlmNotConfigured,
     ProviderFailed,
 )
-from foreman.core.ports import ConversationMessage
 from foreman.infra.file_catalog import catalog_dir_from_env
-from foreman.infra.llm_recording import RecordingRefused, build_recording, write_recording
+from foreman.infra.llm_recording import (
+    RecordingRefused,
+    build_recording,
+    sha256_of,
+    write_recording,
+)
 from foreman.infra.llm_settings import SecretLlmSettings
-from foreman.infra.replay_provider import sha256_of
 from foreman.integrations.anthropic.models import ModelEntry, load_connector, model_prices, probe
-from foreman.integrations.anthropic.provider import AnthropicProvider
+from foreman.integrations.anthropic.record import send_once
 
 MESSAGES_PATH = "/v1/messages"
 
@@ -70,13 +70,6 @@ async def set_llm_model(app: App, model: str) -> None:
     await app.secrets.put(LLM_MODEL_ID, LLM_MODEL_KIND, SecretStr(model), created_by="cli")
 
 
-async def set_llm_provider(app: App, provider: str) -> None:
-    """Choisit le fournisseur réel (`anthropic` ou `strands`, ADR 0004) ; sinon refus."""
-    if provider not in LLM_PROVIDERS:
-        raise RecordRefused("fournisseur inconnu")
-    await app.secrets.put(LLM_PROVIDER_ID, LLM_PROVIDER_KIND, SecretStr(provider), created_by="cli")
-
-
 async def record_llm_response(
     app: App, name: str, message: str, catalog_dir: Path | None = None
 ) -> Path:
@@ -87,10 +80,9 @@ async def record_llm_response(
         raise RecordRefused("clé ou modèle non configurés")
     capture = _Capture()
     async with httpx2.AsyncClient(event_hooks={"response": [capture]}) as http:
-        provider = AnthropicProvider(settings, http_client=http)
         masked = mask_text(message)  # ce qui part chez le fournisseur est masqué
         try:
-            await provider.complete([ConversationMessage("user", masked)])
+            await send_once(settings, masked, http)
         except LlmNotConfigured:
             raise RecordRefused("clé ou modèle non configurés") from None
     if capture.body is None:

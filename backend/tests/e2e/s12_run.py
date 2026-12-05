@@ -28,8 +28,8 @@ from foreman.core.execution.engine import ExecutionEngine
 from foreman.core.planning import Planner
 from foreman.core.turn import TurnService
 from foreman.infra.file_catalog import catalog_dir_from_env, load_catalog
-from foreman.infra.replay_provider import ReplayProvider
 from foreman.surfaces.web.app import create_app
+from support import replayed_loop
 
 HEADERS_DEV, HEADERS_ADMIN = {"X-Forwarded-User": "dev"}, {"X-Forwarded-User": "admin"}
 
@@ -50,7 +50,7 @@ class Clock:
 def redeploy(state: App, catalog: Catalog, clock: Callable[[], datetime]) -> App:
     """Services reconstruits sur le catalogue donné ; dépôts, journal et membres sont conservés."""
     gateway = build_gateway(catalog, state.stores, state.members, state.secrets)
-    provider = ReplayProvider.from_dir(catalog_dir_from_env())
+    provider = replayed_loop()
     planner = Planner(catalog, state.stores.plans, state.stores.registry, clock)
     return replace(
         state,

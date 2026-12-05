@@ -1,16 +1,26 @@
 """Ports : interfaces définies par le cœur, implémentées par `infra` et `integrations`."""
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 from uuid import UUID
 
 from pydantic import JsonValue
 
-from foreman.core.events import AnyEvent, ClarificationQuestion, EventData
+from foreman.core.aliasing import Aliases
+from foreman.core.events import (
+    AnyEvent,
+    ClarificationQuestion,
+    EventData,
+    PermissionCardData,
+    ReadErrorCode,
+)
 from foreman.core.identity import Member, Role
-from foreman.core.pricing import Usage
 from foreman.core.projects import Project
+from foreman.core.turn_budget import TurnLimit, TurnMeter
+
+if TYPE_CHECKING:  # la gateway importe le stockage, qui importe ce module
+    from foreman.core.gateway.port import Gateway
 
 
 class CapacityExceeded(Exception):
@@ -21,23 +31,7 @@ class CapacityExceeded(Exception):
 class ToolCall:
     name: str
     arguments: Mapping[str, object] = field(default_factory=dict)
-    id: str = ""  # identifiant de l'appel, rapporté par `ToolResult.call_id` (boucle d'outils)
-
-
-@dataclass(frozen=True, slots=True)
-class ToolResult:
-    """Résultat d'un appel de lecture, déjà masqué : donnée non fiable pour le modèle."""
-
-    call_id: str
-    text: str
-    is_error: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class ModelReply:
-    text: str
-    tool_calls: tuple[ToolCall, ...] = ()
-    usage: Usage | None = None  # absent pour le rejeu : aucun coût
+    id: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,19 +40,43 @@ class ConversationMessage:
 
     role: Literal["user", "assistant"]
     text: str
-    # Boucle d'outils (en mémoire seulement, jamais dans le journal). Un message de résultats porte
-    # aussi un `text` canonique : le rejeu choisit sa réponse sur le hash du dernier `text`.
+
+
+@dataclass(frozen=True, slots=True)
+class AgentTurn:
+    """Tout ce qu'UN tour donne à la boucle d'agent ; rien n'est gardé après lui."""
+
+    project_id: UUID
+    user_id: UUID
+    turn_id: UUID
+    history: Sequence[ConversationMessage]  # déjà masqué et aliasé
+    aliases: Aliases  # masque les résultats lus et rétablit les arguments et le texte
+    gateway: "Gateway"  # seul chemin des lectures
+    meter: TurnMeter  # budgets du tour : chaque appel au modèle y est admis et compté
+    call_timeout_s: float
+    on_read: Callable[[str, ReadErrorCode | None], Awaitable[None]]
+    permission_card: Callable[[str], PermissionCardData | None]
+
+
+@dataclass(frozen=True, slots=True)
+class AgentOutcome:
+    """Fin de boucle. `limit`, `refused` ou `card` priment ; sinon la dernière réponse du modèle,
+    alias rétablis : son texte et les appels qui ne sont pas des lectures (jamais exécutés ici)."""
+
+    text: str = ""
     tool_calls: tuple[ToolCall, ...] = ()
-    tool_results: tuple[ToolResult, ...] = ()
-    # Bilan d'une ronde de lectures calculé par le serveur (donnée fiable), envoyé avec les
-    # résultats ; hors `text`, donc sans effet sur le hash du rejeu.
-    summary: str | None = None
+    limit: TurnLimit | None = None
+    refused: bool = False
+    card: PermissionCardData | None = None
 
 
-class Provider(Protocol):
-    """Fournisseur de modèle. Sans état entre requêtes : l'historique vient de l'appelant."""
+class AgentLoop(Protocol):
+    """Boucle d'agent d'un tour : appels au modèle et lectures. Sans état entre les tours.
 
-    async def complete(self, messages: Sequence[ConversationMessage]) -> ModelReply: ...
+    Lève `LlmNotConfigured`, `TimeoutError` (modèle muet) ou une autre exception ; jamais une
+    exception du SDK du modèle."""
+
+    async def run(self, turn: AgentTurn) -> AgentOutcome: ...
 
 
 @dataclass(frozen=True, slots=True)

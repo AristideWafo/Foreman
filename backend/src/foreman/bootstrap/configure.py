@@ -10,7 +10,8 @@ from typing import Final
 
 from foreman.bootstrap.adapters import build_gateway, build_oauth
 from foreman.bootstrap.database import DatabaseLifecycle, Lifecycle, NoLifecycle
-from foreman.bootstrap.provider import choose_provider
+from foreman.bootstrap.dev_secrets import with_env_secrets
+from foreman.bootstrap.provider import choose_loop, replay_loop
 from foreman.bootstrap.secrets import SecretsLifecycle
 from foreman.config.env import (
     DEFAULT_AUTH_MODE,
@@ -58,7 +59,6 @@ from foreman.infra.in_memory import (
     in_memory_stores,
 )
 from foreman.infra.passwords import Argon2Hasher
-from foreman.infra.replay_provider import ReplayProvider
 from foreman.infra.secrets import InMemorySecretStore, KeyFile, Keyring
 from foreman.integrations.anthropic.models import model_prices
 
@@ -153,7 +153,7 @@ def configure(profile: Profile) -> App:
     environment = os.environ.get(ENV_ENVIRONMENT, DEFAULT_ENVIRONMENT)
     catalog = load_catalog(environment=environment)
     # 3. Adaptateurs de connecteurs : bootstrap/adapters.py (seul endroit qui importe integrations)
-    replay = ReplayProvider.from_dir(catalog_dir_from_env())
+    replay = replay_loop(catalog, catalog_dir_from_env())
     logging.getLogger("httpx2").setLevel(
         logging.WARNING
     )  # les URL et en-têtes n'ont rien à faire dans les logs
@@ -202,9 +202,8 @@ def configure(profile: Profile) -> App:
         lifecycle = NoLifecycle()
     if (auth_mode is AuthMode.SESSION or profile is Profile.ADMIN) and auth is None:
         raise ValueError(f"{ENV_DATABASE_URL} est obligatoire en mode {AuthMode.SESSION}")
-    provider = choose_provider(
-        replay, secrets, force_replay=profile is Profile.EVAL, catalog=catalog
-    )
+    secrets = with_env_secrets(secrets, os.environ)
+    loop = choose_loop(replay, secrets, force_replay=profile is Profile.EVAL, catalog=catalog)
     raw_logs = InMemoryRawLogStore()
     # 4. Services du cœur
     oauth = build_oauth(
@@ -228,7 +227,7 @@ def configure(profile: Profile) -> App:
         projects=projects,
         events=events,
         turns=TurnService(
-            provider,
+            loop,
             events,
             Planner(catalog, stores.plans, stores.registry),
             projects,

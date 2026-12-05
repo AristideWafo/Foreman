@@ -13,12 +13,11 @@ from foreman.core.ports import AdapterError, ForeignResource, ToolAdapter
 from foreman.core.references import resolve_params
 from foreman.core.turn import ProposePlanArguments
 from foreman.infra.file_catalog import catalog_dir_from_env, load_catalog
-from foreman.infra.replay_provider import ReplayProvider
 from foreman.infra.secrets import InMemorySecretStore, Keyring
 from foreman.integrations.dns.simulated import SimulatedDns
 from foreman.integrations.gitlab.simulated import BACKEND_GROUP_ID, SimulatedGitLab
 from foreman.integrations.server.simulated import SimulatedServer
-from support import user
+from support import recorded_reply
 
 NO_SECRETS = InMemorySecretStore(Keyring.of(os.urandom(32)))
 REPOSITORY: dict[str, JsonValue] = {
@@ -170,7 +169,7 @@ async def test_dns_lists_the_wildcard_from_the_referentiel_and_never_writes() ->
 async def test_the_recorded_s01_plan_runs_on_the_fakes_and_obeys_the_tool_schemas() -> None:
     """Chaque étape enregistrée valide le schéma de son outil et s'exécute sur son fake."""
     catalog = load_catalog(catalog_dir_from_env(), environment="staging")
-    reply = await ReplayProvider.from_dir(catalog_dir_from_env()).complete(user("bonjour"))
+    reply = await recorded_reply("bonjour")
     plan = ProposePlanArguments.model_validate(reply.tool_calls[0].arguments)
     adapters = as_adapters()
     gitlab = adapters["gitlab"]

@@ -40,14 +40,7 @@ from foreman.core.policy.matrix import (
     evaluate,
     requirements,
 )
-from foreman.core.ports import (
-    AdapterResult,
-    ForeignResource,
-    MemberStore,
-    ModelReply,
-    ToolAdapter,
-    ToolCall,
-)
+from foreman.core.ports import AdapterResult, ForeignResource, MemberStore, ToolAdapter, ToolCall
 from foreman.core.references import resolve_params
 from foreman.core.store import (
     DEV_USER_ID,
@@ -78,7 +71,7 @@ from foreman.integrations.gitlab.simulated import (
     SimulatedGitLab,
 )
 from foreman.integrations.server.simulated import SimulatedServer
-from support import dev_members, make_planner, mechanics_catalog
+from support import ModelReply, dev_members, loop_for, make_planner, mechanics_catalog
 
 CATALOG_ROOT = Path(__file__).resolve().parents[2] / "catalog"
 FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
@@ -1640,7 +1633,7 @@ async def test_an_inventory_round_is_read_whole_and_reads_over_the_limit_are_aud
     project = (await world.projects.create("p")).id
     provider = ManyReadsProvider(MAX_READS_PER_ROUND + 1)
     service = TurnService(
-        provider, InMemoryEventLog(), make_planner(), world.projects, world.gateway
+        loop_for(provider), InMemoryEventLog(), make_planner(), world.projects, world.gateway
     )
     assert MAX_READS_PER_ROUND >= 18
     await service.run(TurnRequest(DEV_USER_ID, project, "inventaire"), service.begin(project))

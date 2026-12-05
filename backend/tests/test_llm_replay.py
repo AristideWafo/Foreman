@@ -1,59 +1,63 @@
-"""Réponses enregistrées du modèle : rejouées dans le vrai AnthropicProvider, sans réseau."""
+"""Réponses enregistrées de l'API Messages : rejouées dans la boucle, sans réseau."""
 
 import json
-import os
+from collections.abc import AsyncIterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-import httpx2
 import pytest
-from pydantic import SecretStr
 
-from foreman.core.llm import LLM_KEY_ID, LLM_KEY_KIND, LLM_MODEL_ID, LLM_MODEL_KIND
-from foreman.core.pricing import ModelPrice
+from foreman.bootstrap.provider import strands_loop
+from foreman.core.ports import ToolCall
+from foreman.core.pricing import ModelPrice, Usage
 from foreman.core.store import DEV_USER_ID
 from foreman.core.turn import TurnRequest, TurnService
+from foreman.infra.file_catalog import load_catalog
 from foreman.infra.in_memory import InMemoryEventLog, InMemoryProjectStore
 from foreman.infra.llm_recording import RecordingRefused, build_recording, load_recording
 from foreman.infra.llm_settings import SecretLlmSettings
-from foreman.infra.secrets import InMemorySecretStore, Keyring
-from foreman.integrations.anthropic.provider import AnthropicProvider
-from support import NoReads, make_planner
+from foreman.integrations.anthropic.wire import from_wire
+from support import ModelReply, NoReads, ProviderModel, make_planner, stream_events
+from test_llm_strands import API_KEY, OneModel, configured_store
 
 REAL_DIR = Path(__file__).parents[2] / "catalog" / "recordings" / "real"
-API_KEY = "sk-ant-api03-cle-de-test-0123456789abcdef"
 
 
-class RecordedTransport(httpx2.AsyncBaseTransport):
-    """Répond à toute requête par la réponse enregistrée ; garde les requêtes vues."""
+class RecordedMessage(ProviderModel):
+    """Rend un `Message` brut enregistré au format de flux (arguments au format de l'API)."""
 
     def __init__(self, message: dict[str, Any]) -> None:
         self.message = message
-        self.requests: list[httpx2.Request] = []
 
-    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(request)
-        return httpx2.Response(200, json=self.message)
+    async def stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+        blocks, u = self.message["content"], self.message["usage"]
+        reply = ModelReply(
+            "".join(b["text"] for b in blocks if b["type"] == "text"),
+            tuple(
+                ToolCall(from_wire(b["name"]), b["input"], b["id"])
+                for b in blocks
+                if b["type"] == "tool_use"
+            ),
+            Usage("m", u["input_tokens"], u["output_tokens"]),
+        )
+        for event in stream_events(reply):
+            yield event
 
 
-async def settings_for(model: str) -> SecretLlmSettings:
-    store = InMemorySecretStore(Keyring.of(os.urandom(32)))
-    await store.put(LLM_KEY_ID, LLM_KEY_KIND, SecretStr(API_KEY), created_by="test")
-    await store.put(LLM_MODEL_ID, LLM_MODEL_KIND, SecretStr(model), created_by="test")
-    return SecretLlmSettings(store)
-
-
-async def test_s1_passes_through_the_real_provider_on_a_recorded_response() -> None:
+async def test_s1_passes_through_the_loop_on_a_recorded_response() -> None:
     recording = load_recording(REAL_DIR / "s01-synthetic.json")  # synthétique : voir "synthetic"
-    transport = RecordedTransport(recording["message"])
-    http = httpx2.AsyncClient(transport=transport)
-    provider = AnthropicProvider(await settings_for(recording["model"]), http_client=http)
-    prices = {recording["model"]: ModelPrice(input_usd=Decimal(2), output_usd=Decimal(10))}
+    store = await configured_store()
+    loop = strands_loop(
+        SecretLlmSettings(store),
+        load_catalog(environment="staging"),
+        models=OneModel(RecordedMessage(recording["message"])),
+    )
+    prices = {"claude-opus-5-5": ModelPrice(input_usd=Decimal(2), output_usd=Decimal(10))}
     log, project_id = InMemoryEventLog(), uuid4()
     service = TurnService(
-        provider, log, make_planner(), InMemoryProjectStore(), NoReads(), prices=prices
+        loop, log, make_planner(), InMemoryProjectStore(), NoReads(), prices=prices
     )
 
     await service.run(
@@ -70,12 +74,6 @@ async def test_s1_passes_through_the_real_provider_on_a_recorded_response() -> N
     ]
     assert len(events[3]["data"]["steps"]) == 5 and events[3]["data"]["status"] == "proposed"
     assert events[4]["data"] == {"status": "completed"}
-    # Contraintes du modèle : choix d'outil automatique, arguments stricts, effort explicite.
-    body = json.loads(transport.requests[0].content)
-    assert body["tool_choice"] == {"type": "auto"}
-    assert all(tool["strict"] is True for tool in body["tools"])
-    assert body["output_config"] == {"effort": "medium"}
-    await http.aclose()
 
 
 def test_a_recording_with_a_secret_pattern_is_refused(tmp_path: Path) -> None:

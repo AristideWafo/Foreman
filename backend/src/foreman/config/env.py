@@ -35,3 +35,7 @@ DEFAULT_PUBLIC_URL: Final = "http://localhost:8000"
 # Clé maître des secrets : créée au premier démarrage dans un volume dédié (docs/DEPLOYMENT.md).
 ENV_SECRETS_KEY_FILE: Final = "FOREMAN_SECRETS_KEY_FILE"
 DEFAULT_SECRETS_KEY_FILE: Final = "/var/lib/foreman/secrets/master.key"
+
+# Poste de développement seulement : remplacent la clé et le modèle saisis à l'écran.
+ENV_DEV_LLM_API_KEY: Final = "FOREMAN_ANTHROPIC_API_KEY"
+ENV_DEV_LLM_MODEL: Final = "FOREMAN_LLM_MODEL"

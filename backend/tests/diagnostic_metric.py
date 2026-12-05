@@ -9,7 +9,7 @@ attendu.
 
 Limite assumée : les réponses du dépôt sont SYNTHÉTIQUES (écrites à la main, comme
 `s01-synthetic`). Le taux mesure donc la chaîne (masquage, extrait, historique), pas encore le
-vrai modèle ; `score` accepte n'importe quel `Provider`, pour le brancher sur `evals.yml`.
+vrai modèle ; `score` accepte n'importe quel fournisseur, pour le brancher sur `evals.yml`.
 
 Rapport : stdout et, en CI, le résumé de l'étape (`GITHUB_STEP_SUMMARY`). Informatif : sortie 0.
 """
@@ -17,6 +17,7 @@ Rapport : stdout et, en CI, le résumé de l'étape (`GITHUB_STEP_SUMMARY`). Inf
 import asyncio
 import os
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,9 +28,11 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from foreman.core.catalog import parse_yaml_mapping
 from foreman.core.events import ExecutionDiagnosticData, ToolDiagnostic, make_event
-from foreman.core.ports import ConversationMessage, ModelReply, Provider, ToolCall
+from foreman.core.ports import ConversationMessage, ToolCall
 from foreman.core.turn import model_history
-from foreman.infra.replay_provider import sha256_of
+from foreman.infra.llm_recording import sha256_of
+from support import ModelReply
+from support import ScriptedProvider as Provider
 
 EVALS_FILE: Final = Path(__file__).resolve().parents[2] / "catalog/evals/diagnostic-s3-s9.yaml"
 SCENARIOS: Final = tuple(f"S{n}" for n in range(3, 10))
@@ -80,12 +83,12 @@ def model_input(case: Case) -> list[ConversationMessage]:
 
 
 class RecordedModel:
-    """`Provider` rejoué : la réponse du cas dont l'entrée a ce sha256, sinon rien."""
+    """Fournisseur rejoué : la réponse du cas dont l'entrée a ce sha256, sinon rien."""
 
     def __init__(self, cases: list[Case]) -> None:
         self._by_hash = {c.input_sha256: c.reply for c in cases}
 
-    async def complete(self, messages: list[ConversationMessage]) -> ModelReply:  # type: ignore[override]
+    async def complete(self, messages: Sequence[ConversationMessage]) -> ModelReply:
         reply = self._by_hash.get(sha256_of(messages[-1].text))
         if reply is None:
             return ModelReply(text="")  # entrée inconnue : le cas est périmé

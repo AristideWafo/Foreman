@@ -52,6 +52,17 @@ réservé au poste local.
 À vérifier au premier lancement : Foreman passe `statement_timeout` en option de connexion, ce que le pooler
 pourrait ignorer ou refuser.
 
+## Clé Anthropic par variable d'environnement (poste local)
+
+Au lieu de saisir la clé dans l'écran Intégrations, ajoutez à `.env.local` (ignoré par git) :
+
+    FOREMAN_ANTHROPIC_API_KEY=<votre clé>
+    FOREMAN_LLM_MODEL=<identifiant d'un modèle proposé dans l'écran Intégrations>
+
+La variable l'emporte sur la saisie à l'écran et n'est pas enregistrée en base. Foreman refuse de démarrer
+si `FOREMAN_PUBLIC_URL` ne désigne pas ce poste. Elle est sans effet si `CI` est défini (modèle rejoué).
+GitLab n'a pas de variable : il passe par le bouton « Connecter GitLab ».
+
 ## Groupes GitLab réels (création de projets)
 
 Foreman ne crée des projets que dans les groupes listés. Le dépôt est public : gardez les vôtres hors du dépôt.
