@@ -15,7 +15,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Literal, cast
+from typing import Final, Literal, cast
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -51,6 +51,11 @@ def _utc_now() -> datetime:
 def approval_card_id(plan_id: UUID) -> str:
     """Déterministe : la carte réémise (approuvée ou refusée) remplace la carte `pending`."""
     return f"approval-{plan_id.hex}"
+
+
+# Exigences que la gateway sait satisfaire (`_check_requirements`) ; les autres n'ont pas encore de
+# mécanisme (adoption, remédiation).
+_GRANTABLE: Final = frozenset({"plan_approved", "admin_approved"})
 
 
 class ApprovalService:
@@ -342,6 +347,8 @@ class ApprovalService:
             if isinstance(verdict, Deny):
                 return ApprovalRefused("policy_denied")
             needed = requirements(matrix, verdict, content.environment)
+            if not set(needed) <= _GRANTABLE:  # la gateway refuserait l'étape : pas d'exécution
+                return ApprovalRefused("policy_denied")
             if "admin_approved" in needed and admin_rule is None:
                 admin_rule = verdict.rule_id
         return admin_rule
