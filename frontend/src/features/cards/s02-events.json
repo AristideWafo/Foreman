@@ -151,7 +151,8 @@
           "status": "pending",
           "tool": "gitlab.create_project",
           "tool_class": "write_registry",
-          "reversibility": "irreversible"
+          "reversibility": "irreversible",
+          "preview": null
         },
         {
           "step": 2,
@@ -159,7 +160,8 @@
           "status": "pending",
           "tool": "server.apply_playbook",
           "tool_class": "write_registry",
-          "reversibility": "compensable"
+          "reversibility": "compensable",
+          "preview": null
         },
         {
           "step": 3,
@@ -167,7 +169,8 @@
           "status": "pending",
           "tool": "server.healthcheck",
           "tool_class": "read",
-          "reversibility": "not_applicable"
+          "reversibility": "not_applicable",
+          "preview": null
         }
       ],
       "plan_id": "00000000-0000-4000-8000-000000000004",

@@ -21,19 +21,27 @@ from uuid import UUID
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from foreman.core.catalog import DRAFT_ALLOWED_ENVIRONMENTS, Catalog, SkillStatus, ToolDefinition
+from foreman.core.catalog import (
+    DRAFT_ALLOWED_ENVIRONMENTS,
+    MCP_WRITES,
+    Catalog,
+    SkillStatus,
+    ToolDefinition,
+)
 from foreman.core.events import (
     CardStep,
     ExpectedResource,
     Invalidation,
     PlanCardData,
     PlanChange,
+    PreviewField,
     Reversibility,
     Sha256,
     SkillRef,
     ToolClass,
 )
 from foreman.core.gateway.free_text import refused_text
+from foreman.core.gateway.redact import mask_text
 from foreman.core.gateway.scope import gitlab_parents
 from foreman.core.policy.matrix import effective_level
 from foreman.core.references import (
@@ -445,6 +453,27 @@ def plan_changes(
 # --- Persistance et carte ---------------------------------------------------------------------
 
 
+_PREVIEW_LABELS: Final = {
+    "project_path": "Projet",
+    "source_branch": "Branche source",
+    "target_branch": "Branche cible",
+    "title": "Titre",
+    "description": "Description",
+}
+
+
+def _preview(tool: str, params: Mapping[str, JsonValue]) -> list[PreviewField] | None:
+    """Texte des écritures MCP de ticket et de merge request, masqué comme la gateway le masque."""
+    if tool not in MCP_WRITES:
+        return None
+    fields = [
+        PreviewField(label=label, value=mask_text(str(params[key])))
+        for key, label in _PREVIEW_LABELS.items()
+        if key in params
+    ]
+    return fields or None
+
+
 def plan_card(
     record: PlanRecord, content: PlanContent, catalog: Catalog, card_id: str
 ) -> PlanCardData:
@@ -464,6 +493,7 @@ def plan_card(
                 tool=s.tool,
                 tool_class=s.tool_class,
                 reversibility=s.reversibility,
+                preview=_preview(s.tool, s.params),
             )
             for s in content.steps
         ],

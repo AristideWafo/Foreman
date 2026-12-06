@@ -12,6 +12,7 @@ const step = (n: number, status: PlanCardData["steps"][number]["status"]) => ({
   tool: null,
   tool_class: null,
   reversibility: null,
+  preview: null,
 });
 
 const ref = (

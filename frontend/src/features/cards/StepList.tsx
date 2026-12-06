@@ -60,9 +60,24 @@ export function StepList({ steps, logs = {} }: { steps: readonly CardStep[]; log
               </>
             }
           >
-            {meta || lines.length > 0 ? (
+            {meta || lines.length > 0 || step.preview ? (
               <>
                 {meta ? <p className="font-mono text-xs">{meta}</p> : null}
+                {step.preview ? (
+                  <dl aria-label={`Texte de l'étape ${step.step}`} className="mt-1 text-xs">
+                    {step.preview.map((field) => (
+                      <div key={field.label} className="mt-1">
+                        <dt className="text-muted-foreground">{field.label}</dt>
+                        <dd className="wrap-break-word whitespace-pre-wrap">{field.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+                {step.tool === "gitlab.create_merge_request" ? (
+                  <p role="note" className="mt-1 text-xs">
+                    Ouvrir cette demande de fusion déclenche la CI du projet cible.
+                  </p>
+                ) : null}
                 {lines.length > 0 ? <LogBlock step={step.step} lines={lines} /> : null}
               </>
             ) : null}

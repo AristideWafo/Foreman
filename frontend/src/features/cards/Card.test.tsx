@@ -195,7 +195,15 @@ test("texte de l'API affiché comme texte ; liens non http(s) jamais cliquables"
     state: "blocked",
     autonomy_level: 1,
     steps: [
-      { step: 1, title: html, status: "failed", tool: null, tool_class: null, reversibility: null },
+      {
+        step: 1,
+        title: html,
+        status: "failed",
+        tool: null,
+        tool_class: null,
+        reversibility: null,
+        preview: null,
+      },
     ],
     budget: { tool_calls_used: 0, tool_calls_max: 1, elapsed_s: 0, max_minutes: 1 },
     resources: [
@@ -423,4 +431,37 @@ test("droit manquant : le droit est nommé et Relancer est proposé", () => {
   const group = screen.getByRole("group", { name: "Droit manquant" });
   expect(within(group).getByText("read_api")).toBeVisible();
   expect(within(group).getByRole("button", { name: "Relancer" })).toBeEnabled();
+});
+
+test("carte plan : le texte exact d'une demande de fusion et l'alerte CI sont affichés", () => {
+  stubFetch(new FakeFetch(200, {}));
+  const base = replay(PLAN_SEQ);
+  const item = base.items.find((i) => i.kind === "card" && i.card.kind === "plan");
+  if (!item || item.kind !== "card" || item.card.kind !== "plan") throw new Error("carte absente");
+  const card: PlanCardData = {
+    ...item.card,
+    steps: [
+      {
+        step: 1,
+        title: "Ouvrir la demande",
+        status: "pending",
+        tool: "gitlab.create_merge_request",
+        tool_class: null,
+        reversibility: null,
+        preview: [
+          { label: "Projet", value: "demo/backend/api" },
+          { label: "Branche source", value: "feat/login" },
+          { label: "Description", value: "Ligne 1\nLigne 2" },
+        ],
+      },
+    ],
+  };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Card card={card} projectId={PROJECT_ID} logs={{}} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("demo/backend/api")).toBeVisible();
+  expect(screen.getByText("feat/login")).toBeVisible();
+  expect(screen.getByRole("note")).toHaveTextContent("déclenche la CI");
 });
