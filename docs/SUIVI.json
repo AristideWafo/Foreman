@@ -1,30 +1,56 @@
 {
   "projet": "Foreman",
-  "date": "2026-12-05",
+  "date": "2026-12-06",
   "depot": "https://github.com/AristideWafo/Foreman",
-  "resume": "Boucle Strands et GitLab par MCP fusionnées dans prod (#398, avec #364, #377-#385, #394, #395 ; puis #396, #397 et #363). Le déploiement sur env-perso applique les migrations 0009 et 0010 : vérifier le workflow Deploy. Un seul dossier de travail : ~/Documents/Projets/Foreman.",
+  "resume": "Boucle Strands et GitLab par MCP en prod (#398 et suivants). Ajouts du 2026-12-06 : création de tickets et de demandes de fusion par MCP en règle R8 (#420), aperçu du texte dans la carte de plan (#421), refus d'un plan dont l'approbation est impossible (#419), ADR 0007 et proposition de compétence (#422). Reste surtout les essais réels, à faire par le propriétaire.",
   "fait": [
     "Lancement local avec Supabase (#364)",
     "GitLab par MCP : connexion en un clic, lectures, création de projet, liste fermée des lectures (#394, #395 ; remplace l'OAuth manuel #377-#382 et reprend le socle #385)",
     "Boucle agent Strands (#383, #384), réunie avec GitLab par MCP et prompt sans création de groupe (#398)",
+    "Écritures GitLab par MCP : gitlab.create_issue et gitlab.create_merge_request, création seule, lecture avant création, marquage managed-by=foreman, règle R8 (#401, PR #420)",
+    "Carte de plan : texte exact du ticket ou de la MR avant approbation, secrets masqués, avertissement CI pour une MR (#402, PR #421)",
+    "Pré-contrôle : plan refusé (policy_denied) si une exigence ne peut pas être accordée (#403, PR #419)",
+    "ADR 0007 (tickets et MR = R8), commentaire de décision dans matrix.yaml, proposition de texte de compétence dans docs/propositions/ (#404, PR #422)",
     "Carte d'approbation selon la règle ; clé Anthropic et modèle par variables d'environnement en local (#398)",
     "Script d'essai Cloudflare et OVH (#396, faux serveur seulement) ; auteurs GitLab non masqués (#397)",
     "Groupes GitLab réels hors du dépôt (~/.foreman/gitlab-groups.yaml)",
     "Regroupement des dossiers Foreman-* ; fichiers locaux gardés dans ~/.foreman/sauvegarde-dossiers-2026-12-05",
-    "Vérifié : 724 tests backend (1 ignoré), contrôles front, parcours simulé ; actions GitLab réelles rapportées par le propriétaire"
+    "Vérifié en CI : tests backend et front, parcours simulé ; actions GitLab réelles (création de projet) rapportées par le propriétaire"
   ],
   "en_attente_proprietaire": [
     {
-      "ordre": 1,
-      "action": "Relancer Foreman",
-      "commande": "cd ~/Documents/Projets/Foreman && scripts/lancer-local.sh"
+      "action": "Essai réel d'écriture GitLab sur un projet bac à sable (projet, ticket, MR)",
+      "tickets": [
+        399
+      ],
+      "commandes": [
+        "uv run --no-project python scripts/essai_gitlab_mcp.py --ecrire"
+      ],
+      "debloque": "Forme réelle des réponses de save_work_item et save_merge_request",
+      "ordre": 1
     },
     {
-      "ordre": 2,
-      "action": "Préciser les actions GitLab qui ont manqué ou échoué"
+      "action": "Essai réel sur le serveur de préproduction",
+      "tickets": [
+        405
+      ],
+      "ordre": 2
     },
     {
-      "ordre": 3,
+      "action": "Relire la proposition de compétence et écrire SKILL.md",
+      "aide": "docs/propositions/gitlab-tickets-et-mr-skill.md",
+      "ordre": 3
+    },
+    {
+      "action": "Relire les PR Dependabot #409 à #418 (anthropic 2.x et cryptography 51 sont des versions majeures)",
+      "ordre": 4
+    },
+    {
+      "action": "Ne pas fusionner #360 (release 1.0.0) avant l'essai OAuth #375",
+      "ordre": 5
+    },
+    {
+      "ordre": 6,
       "action": "Créer et remplir le fichier de groupes avec les vrais groupes (absent du poste au 2026-12-05)",
       "aide": "docs/LOCAL.md",
       "commandes": [
@@ -34,7 +60,7 @@
       "debloque": "Création de projets"
     },
     {
-      "ordre": 4,
+      "ordre": 7,
       "action": "Relever les formats de réponse inconnus (lecture seule, Foreman arrêté)",
       "commandes": [
         "uv run --no-project python scripts/essai_gitlab_mcp.py --groupe ID_GROUPE --projet ID_PROJET --fichier README.md"
@@ -42,7 +68,7 @@
       "debloque": "Fiabilisation des lectures et de la création"
     },
     {
-      "ordre": 5,
+      "ordre": 8,
       "action": "Essayer Cloudflare et OVH avec des droits de lecture seulement ; relire les résultats avant partage, sans adresse d'autorisation ni secret",
       "tickets": [
         365
@@ -54,7 +80,7 @@
       "debloque": "Lectures Cloudflare et OVH"
     },
     {
-      "ordre": 6,
+      "ordre": 9,
       "action": "Essayer Strands avec un vrai modèle (#384 a été fusionnée avec #398 avant la trace de cet essai)",
       "tickets": [
         374
@@ -62,7 +88,7 @@
       "debloque": "Clôture de #374"
     },
     {
-      "ordre": 7,
+      "ordre": 10,
       "action": "Décider de la fermeture des tickets et PR remplacés (OAuth manuel, création de groupes)",
       "pr": [
         340,
@@ -80,7 +106,7 @@
       ]
     },
     {
-      "ordre": 8,
+      "ordre": 11,
       "action": "Après déploiement : vérifier la version sur /healthz, puis reconnecter GitLab depuis /admin (les anciens jetons enregistrés sont supprimés par la migration 0009) et les révoquer chez GitLab",
       "aide": "docs/DEPLOYMENT.md"
     }
@@ -119,8 +145,8 @@
       "detail": "Évoquée, non décidée"
     },
     {
-      "sujet": "Groupes GitLab réels sur le serveur",
-      "detail": "L'image contient les groupes de démonstration : la création de projet n'y fonctionne pas encore"
+      "sujet": "Modifier, fermer ou fusionner tickets et MR par Foreman",
+      "detail": "Hors périmètre : création seule ; R9 reste fermée"
     }
   ],
   "limites_connues": [
@@ -128,8 +154,9 @@
     "La liste des groupes autorisés n'est pas cloisonnée par équipe.",
     "La création de projet est irréversible : plan puis approbation administrateur ; refusée à un développeur d'équipe partagée.",
     "Si la réponse de GitLab est perdue après une création, la relance s'arrête avec foreign_resource : vérifier sur GitLab.",
-    "Les formats de réponse des branches, pipelines, merge requests, tickets, fichiers, détail et création de projet n'ont pas été observés.",
-    "En mode démo (mémoire), l'utilisateur est développeur : un plan avec création de projet ne peut pas y être validé."
+    "En mode démo (mémoire), l'utilisateur est développeur : un plan avec création de projet ne peut pas y être validé.",
+    "Les formats de réponse de save_work_item et save_merge_request, ainsi que ceux des lectures, n'ont pas été observés : l'adaptateur relit par la liste.",
+    "Ouvrir une MR déclenche la CI du projet cible ; créer dans un projet existant exige un administrateur (R8)."
   ],
-  "non_verifie": "Essai GitLab réel non reproduit par l'agent ; appel réel à Anthropic non confirmé ; aucune revue indépendante de #398 ; configuration du serveur et copie de deploy-custom.sh installée non inspectées"
+  "non_verifie": "Essai GitLab réel non reproduit par l'agent ; appel réel à Anthropic non confirmé ; carte de plan non vue dans un navigateur (clair, sombre, mobile) ; déploiement des PR #419 à #422 non contrôlé ; configuration du serveur non inspectée"
 }
