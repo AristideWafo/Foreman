@@ -52,7 +52,7 @@ jobs:
           [[ "$DEPLOY_PROJECT" =~ ^[a-z0-9][a-z0-9-]{1,40}$ ]] || { echo "DEPLOY_PROJECT invalide" >&2; exit 1; }
           [[ -n "$DEPLOY_HOST" && -n "$DEPLOY_USER" ]] || { echo "variables DEPLOY_HOST et DEPLOY_USER requises dans l'environnement env-perso" >&2; exit 1; }
 
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
