@@ -1,5 +1,65 @@
 # Changelog
 
+## [1.0.0](https://github.com/AristideWafo/Foreman/compare/v0.22.0...v1.0.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* contrat de la connexion GitLab en un clic (lot 1, #388)
+
+### Features
+
+* aperçu du texte d'une écriture GitLab dans la carte de plan ([#402](https://github.com/AristideWafo/Foreman/issues/402)) ([24b399e](https://github.com/AristideWafo/Foreman/commit/24b399ead444f88b8c5dec092107cad174a78e77))
+* aperçu du texte des écritures GitLab dans la carte de plan ([#402](https://github.com/AristideWafo/Foreman/issues/402)) ([3c9ffb5](https://github.com/AristideWafo/Foreman/commit/3c9ffb546b4c1f4ef78fd9ee3457a4c07b298bf2))
+* boucle d'agent Strands derrière le port AgentLoop ([#373](https://github.com/AristideWafo/Foreman/issues/373)) ([2493848](https://github.com/AristideWafo/Foreman/commit/24938481072dab8c0088cfd18740aa057317c708))
+* client OAuth GitLab à jeton unique (PKCE, rotation, Bearer) ([e7f39bb](https://github.com/AristideWafo/Foreman/commit/e7f39bb48a705ed46dd8fd1e4c227aa4424c503f)), closes [#334](https://github.com/AristideWafo/Foreman/issues/334)
+* connexion OAuth GitLab dans l'écran Intégrations ([561b3a0](https://github.com/AristideWafo/Foreman/commit/561b3a0329e5229ca2750547eb335fd6247651f6))
+* contrat de la connexion GitLab en un clic (lot 1, [#388](https://github.com/AristideWafo/Foreman/issues/388)) ([9487247](https://github.com/AristideWafo/Foreman/commit/94872474c454d6afd8e672290932556e41931697))
+* contrat OAuth des intégrations (routes en 501) ([9c3bc5d](https://github.com/AristideWafo/Foreman/commit/9c3bc5d44a5b881efbd36d7cc75a3bf8e1b00974)), closes [#332](https://github.com/AristideWafo/Foreman/issues/332)
+* créer un ticket et une merge request par MCP GitLab ([#401](https://github.com/AristideWafo/Foreman/issues/401)) ([9b69070](https://github.com/AristideWafo/Foreman/commit/9b690706ca3c05b3ca344f78e18b9d340b154d1f))
+* découverte, enregistrement automatique et jetons du client public GitLab (lot 2, [#389](https://github.com/AristideWafo/Foreman/issues/389)) ([d1c1a18](https://github.com/AristideWafo/Foreman/commit/d1c1a186719e5fe20dc009ead339c37599b86e5a))
+* écran Intégrations « Connecter GitLab » sans aucun champ (lot 4, [#390](https://github.com/AristideWafo/Foreman/issues/390)) ([d2e171a](https://github.com/AristideWafo/Foreman/commit/d2e171a4613d66fe885f77a8bbbc59cac2144006))
+* essai des écritures GitLab par MCP ([#399](https://github.com/AristideWafo/Foreman/issues/399)) ([eff6003](https://github.com/AristideWafo/Foreman/commit/eff60037646e34862e14f9471d4cd1df49b95062))
+* essai des écritures GitLab par MCP ([#399](https://github.com/AristideWafo/Foreman/issues/399)) ([78cba1c](https://github.com/AristideWafo/Foreman/commit/78cba1c93cbc4aac0fc197d0d348ec4030932c89))
+* garde-fous des écritures GitLab (chemin de projet, texte libre) ([#400](https://github.com/AristideWafo/Foreman/issues/400)) ([e69aeb9](https://github.com/AristideWafo/Foreman/commit/e69aeb912284794a4162a869484f761d580848df))
+* garde-fous des écritures GitLab dans un projet existant ([#400](https://github.com/AristideWafo/Foreman/issues/400)) ([1de8fce](https://github.com/AristideWafo/Foreman/commit/1de8fcedddb9c110bfea93f1fae97ae71b16fd72))
+* **gateway:** backend mcp au catalogue, projection de sortie et frontière du SDK ([#366](https://github.com/AristideWafo/Foreman/issues/366)) ([960c4b1](https://github.com/AristideWafo/Foreman/commit/960c4b13122d196da97b5ed193e35a6eab5b4cf7))
+* **gitlab:** lectures et création de projet par le serveur MCP (lots 3 et 5) ([5a537e4](https://github.com/AristideWafo/Foreman/commit/5a537e4b8c18e860f4721370cd8737f22bbbdeee))
+* **infra:** client MCP en HTTP streamable derrière la gateway ([#367](https://github.com/AristideWafo/Foreman/issues/367)) ([5a70ae5](https://github.com/AristideWafo/Foreman/commit/5a70ae57c74af62f04bda9dc008a15242ae31652))
+* **llm:** fournisseur Strands Agents (Opus) derrière Provider, défaut anthropic ([e6bad8a](https://github.com/AristideWafo/Foreman/commit/e6bad8a035e82a37f972ab44bfd25a31ac35caad))
+* **llm:** fournisseur Strands Agents derrière Provider, bascule llm.provider (défaut anthropic) ([7a96eb2](https://github.com/AristideWafo/Foreman/commit/7a96eb2c81545ee52b7b75e63a2b157d2476ca6a)), closes [#345](https://github.com/AristideWafo/Foreman/issues/345)
+* réunir la boucle Strands et GitLab par MCP ([fa08ce1](https://github.com/AristideWafo/Foreman/commit/fa08ce1d94538692bd3401c87e5064d7dc4f47f3))
+* réunir la boucle Strands et GitLab par MCP ([aea2864](https://github.com/AristideWafo/Foreman/commit/aea286451bb23885d0773e28039153beb5164a34))
+* routes OAuth GitLab (client, start, callback, déconnexion) ([d3e2c68](https://github.com/AristideWafo/Foreman/commit/d3e2c68f857569165dc1adc452deeb652c94bb8d))
+* ticket et merge request par MCP GitLab ([#401](https://github.com/AristideWafo/Foreman/issues/401)) ([ce97b09](https://github.com/AristideWafo/Foreman/commit/ce97b096af4ac12bcbab217e5ec5334341d195b9))
+* verrou de secret, mark_reauth et migration 0009 GitLab OAuth ([48572f4](https://github.com/AristideWafo/Foreman/commit/48572f448eaabd29ff6f01bdb1e805feec1c946e)), closes [#333](https://github.com/AristideWafo/Foreman/issues/333)
+
+
+### Bug Fixes
+
+* boucle Strands, mode strict, refus et journaux sans contenu ([#373](https://github.com/AristideWafo/Foreman/issues/373)) ([1560f52](https://github.com/AristideWafo/Foreman/commit/1560f52927c58aa675545e0dcb6c4808896731c2))
+* **build:** image sans les vulnérabilités bloquées par Trivy ([b434218](https://github.com/AristideWafo/Foreman/commit/b43421823bf8fa8289f7cf70cf96e62197b1f6fd))
+* **build:** le scan Trivy bloque l'image depuis le 2 décembre ([17e5216](https://github.com/AristideWafo/Foreman/commit/17e5216e53e4599f39c7c6b14b7cf469bb4138a0))
+* connexion OAuth GitLab fiable sous concurrence et changement d'application ([ede641f](https://github.com/AristideWafo/Foreman/commit/ede641faad8be47ead589e41802dc6bc71b8665f))
+* **deploy:** supprimer les anciennes images après un déploiement sain ([6df5626](https://github.com/AristideWafo/Foreman/commit/6df5626ac7802f0f6a0cc39b519df304cf077032))
+* **deploy:** supprimer les anciennes images après un déploiement sain ([dc3951a](https://github.com/AristideWafo/Foreman/commit/dc3951a3aa56d3520354d720e36f91cf1b631195))
+* **deps:** cross-spawn 7.1.2 et react-router-dom corrigés (audit pnpm) ([75881e7](https://github.com/AristideWafo/Foreman/commit/75881e752d1ba1bffd4b32938fe847915a9c2015))
+* **deps:** cross-spawn et react-router corrigés (audit pnpm) ([b05f983](https://github.com/AristideWafo/Foreman/commit/b05f983cde01e0de69df694dfba32b5447ba6b32))
+* **deps:** opentelemetry 1.45.2 (CVE-2026-126360, transitive de strands-agents) ([0a193ec](https://github.com/AristideWafo/Foreman/commit/0a193ec3c086b4fbe9b68c4f72cccbfc2c13d78b))
+* **front:** refus d'enregistrement distinct et anciens messages d'erreur effacés ([3ad3bf1](https://github.com/AristideWafo/Foreman/commit/3ad3bf1a7805e4e6f8bd1549b88fedbe839dcb9d))
+* liste fermée des lectures MCP et fichiers secrets élargis ([bc0a600](https://github.com/AristideWafo/Foreman/commit/bc0a600f7399da660ece1538342faabc968ac8df))
+* ne plus masquer le champ author ([b47422e](https://github.com/AristideWafo/Foreman/commit/b47422ec3faa5daa7d8082abd3703c741ba6ccf0))
+* ne plus masquer le champ author ([6fa93a2](https://github.com/AristideWafo/Foreman/commit/6fa93a29f4299148df954349978a4fa14f1046cb))
+* refuser à la validation les exigences d'approbation impossibles ([#403](https://github.com/AristideWafo/Foreman/issues/403)) ([1b24bc4](https://github.com/AristideWafo/Foreman/commit/1b24bc49e8fcab6295853d4a6f440c7ca1f9c252))
+* refuser à la validation une étape dont la règle exige une approbation impossible ([#403](https://github.com/AristideWafo/Foreman/issues/403)) ([d0226a7](https://github.com/AristideWafo/Foreman/commit/d0226a7c1a6553b07c1c26645dc4485592dbc24f))
+* **tour:** aucun rejeu silencieux sans modèle, code des lectures en erreur ([4a05276](https://github.com/AristideWafo/Foreman/commit/4a0527650767d23c6cff17604c26171060cb286b)), closes [#349](https://github.com/AristideWafo/Foreman/issues/349) [#350](https://github.com/AristideWafo/Foreman/issues/350)
+* **tour:** bilan des lectures calculé par le code ([533f568](https://github.com/AristideWafo/Foreman/commit/533f56855ba5037d54bd3ddfb331e62e888bf1e8)), closes [#348](https://github.com/AristideWafo/Foreman/issues/348)
+* **tour:** bilan des lectures, aucun rejeu silencieux, code des lectures en erreur (P2-1, P2-2, P3-1) ([9162279](https://github.com/AristideWafo/Foreman/commit/9162279d01f329eac5e81dc5e7e104e026ed0dfc))
+* **tour:** message libre et lectures d'inventaire ([96006ab](https://github.com/AristideWafo/Foreman/commit/96006ab80f66e2e10fc78367b0d56208e8b6602a)), closes [#346](https://github.com/AristideWafo/Foreman/issues/346) [#347](https://github.com/AristideWafo/Foreman/issues/347)
+* **tour:** message libre pendant une question et lectures d'inventaire (P1) ([faf9a30](https://github.com/AristideWafo/Foreman/commit/faf9a3081da2bacd0bfb2b0c1bb3259401d5a1b9))
+* **web:** 404 pour les chemins à segment pointé ([e7e0a17](https://github.com/AristideWafo/Foreman/commit/e7e0a17b2633e179915cd9e9cc287278b01c74e5)), closes [#351](https://github.com/AristideWafo/Foreman/issues/351)
+* **web:** 404 pour les chemins à segment pointé, porte de qualité (P3-2, P3-3) ([c366277](https://github.com/AristideWafo/Foreman/commit/c366277b0bc26b4676f02d3f058343dd2658d137))
+
 ## [0.22.0](https://github.com/AristideWafo/Foreman/compare/v0.21.0...v0.22.0) (2026-10-30)
 
 
