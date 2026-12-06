@@ -15,7 +15,7 @@ dependencies = [
   "psycopg[binary]>=3.3.6",
   "argon2-cffi>=25.1.0",
   "cryptography>=51.0.0",
-  "anthropic==1.17.0",
+  "anthropic==2.16.0",
   "httpx2>=2.17.0",
   "mcp==2.3.0",
   "strands-agents[anthropic]==1.68.0",
