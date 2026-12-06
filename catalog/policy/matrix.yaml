@@ -77,6 +77,9 @@ rules:
     requires: [plan_approved, admin_approved]
     decision: allow_if
 
+  # Décision du propriétaire (2026-12-05, ADR 0007) : créer un ticket ou une merge request dans un projet
+  # d'un groupe du référentiel (même non créé par Foreman) est une write_registry irréversible, donc R8.
+  # R9 reste fermée.
   - id: R8-irreversible
     match: {class: write_registry, reversibility: irreversible}
     roles: [team_admin, org_admin]
