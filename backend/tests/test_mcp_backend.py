@@ -42,14 +42,24 @@ async def test_fields_outside_the_output_schema_are_dropped_and_the_backend_is_a
     assert row.result_redacted is not None and row.result_redacted["backend"] == "mcp"
 
 
-async def test_the_only_mcp_write_is_frozen_closed_and_never_reachable_from_the_chat() -> None:
+async def test_the_mcp_writes_are_frozen_closed_and_never_reachable_from_the_chat() -> None:
     # Table figée : l'élargir se voit dans ce test, donc en relecture.
     assert dict(MCP_WRITES) == {
         "gitlab.create_project": McpWrite(
             "save_project",
             frozenset({"parent_group_id", "name", "path", "boilerplate"}),
             free_text=frozenset({"name"}),
-        )
+        ),
+        "gitlab.create_issue": McpWrite(
+            "save_work_item",
+            frozenset({"project_path", "title", "description"}),
+            free_text=frozenset({"title", "description"}),
+        ),
+        "gitlab.create_merge_request": McpWrite(
+            "save_merge_request",
+            frozenset({"project_path", "title", "source_branch", "target_branch", "description"}),
+            free_text=frozenset({"title", "description"}),
+        ),
     }
     declared = real_catalog().tools["gitlab.create_project"].model_dump(by_alias=True)
     ToolDefinition.model_validate(declared)

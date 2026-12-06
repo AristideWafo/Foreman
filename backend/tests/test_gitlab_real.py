@@ -209,3 +209,65 @@ async def test_without_a_connection_nothing_falls_back_to_the_fake(
     assert isinstance(gitlab(force_fake=True), SimulatedGitLab)
     monkeypatch.setenv("CI", "true")
     assert isinstance(gitlab(), SimulatedGitLab)
+
+
+class Items:
+    """Faux GitLab des tickets et merge requests d'un projet du groupe `backend`."""
+
+    def __init__(self) -> None:
+        self.nodes: list[dict[str, Any]] = []
+
+    def answers(self) -> dict[str, Answer]:
+        page: dict[str, Any] = {"pageInfo": {"hasNextPage": False, "endCursor": ""}}
+        return {
+            "list_work_items": lambda _: {"nodes": self.nodes, **page},
+            "list_merge_requests": lambda _: {"nodes": self.nodes, **page},
+            "save_work_item": lambda a: self._save({"title": a["title"]}),
+            "save_merge_request": lambda a: self._save(
+                {
+                    "title": a["title"],
+                    "sourceBranch": a["source_branch"],
+                    "targetBranch": a["target_branch"],
+                }
+            ),
+        }
+
+    def _save(self, fields: dict[str, Any]) -> JsonValue:
+        iid = len(self.nodes) + 1
+        url = f"https://gitlab.com/{PARENT_PATH}/safe-eat-api/-/work_items/{iid}"
+        self.nodes.append({"iid": iid, "webUrl": url, **fields})
+        return {"message": "forme inconnue"}  # non capturée : l'adaptateur relit
+
+
+async def test_issue_and_merge_request_are_only_created_marked_and_never_duplicated() -> None:
+    state = Items()
+    server = FakeGitLabMcpServer(state.answers())
+    real = real_gitlab(server)
+    path = f"{PARENT_PATH}/safe-eat-api"
+    issue = {"project_path": path, "title": "Ajouter le login", "description": "Détail"}
+    merge = {
+        "project_path": path,
+        "title": "Login",
+        "source_branch": "feat/login",
+        "target_branch": "main",
+    }
+
+    first = await real.execute("gitlab.create_issue", issue, "k")
+    again = await real.execute("gitlab.create_issue", issue, "k")
+    opened = await real.execute("gitlab.create_merge_request", merge, "k")
+
+    assert (first.created, again.created) == (True, False)
+    assert first.output == again.output
+    assert first.output["ref"] == f"{path}#1"
+    assert opened.created is True and str(opened.output["ref"]).endswith("!2")
+    saved = [(n, a) for n, a in server.calls if n.startswith("save_")]
+    assert [n for n, _ in saved] == ["save_work_item", "save_merge_request"]
+    for _, arguments in saved:  # jamais d'iid : une modification est impossible
+        assert not {"work_item_iid", "merge_request_iid", "state_event"} & set(arguments)
+        assert str(arguments["description"]).endswith("(managed-by=foreman)")
+    assert server.invalid == []
+
+    for outside in ("autre/groupe/projet", f"{PARENT_PATH}/../x/y", f"{PARENT_PATH}/p.git"):
+        with pytest.raises(AdapterError):
+            await real.execute("gitlab.create_issue", {**issue, "project_path": outside}, "k")
+    assert len([n for n, _ in server.calls if n.startswith("save_")]) == 2

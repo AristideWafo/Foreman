@@ -35,6 +35,8 @@ tokens:
         explanation: "Accès au serveur MCP de GitLab avec les droits du compte qui autorise."
 tools_enabled_when:
   gitlab.create_project: [main]
+  gitlab.create_issue: [main]
+  gitlab.create_merge_request: [main]
   gitlab.list_groups: [main]
   gitlab.list_projects: [main]
   gitlab.get_project: [main]

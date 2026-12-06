@@ -105,6 +105,8 @@ class SimulatedGitLab:
             self._seed_foreign(root)
         self._lock = asyncio.Lock()
         self._next_project_id = first_project_id
+        # Tickets et merge requests créés : (genre, projet, titre ou branches) -> iid.
+        self.items: dict[tuple[str, ...], int] = {}
 
     def _seed_foreign(self, root: str) -> None:
         """Ressources préexistantes que Foreman n'a PAS créées (sans marquage `managed-by`)."""
@@ -131,6 +133,8 @@ class SimulatedGitLab:
         # La clé n'est pas stockée : l'idempotence est celle de l'outil (lecture puis création).
         if tool == "gitlab.create_project":
             return await self._create_project(params)
+        if tool in ("gitlab.create_issue", "gitlab.create_merge_request"):
+            return await self._create_item(tool, params)
         reader = self._READS.get(tool)
         if reader is not None:
             return AdapterResult(output=reader(self, params), logs=[])
@@ -338,5 +342,41 @@ class SimulatedGitLab:
         return AdapterResult(
             output={"project_id": project.id, "web_url": project.web_url},
             logs=[f"dépôt {project.path} {verb} (boilerplate {project.boilerplate})"],
+            created=created,
+        )
+
+    async def _create_item(self, tool: str, params: Mapping[str, JsonValue]) -> AdapterResult:
+        """Ticket ou merge request : « lire puis créer », projet d'un groupe du référentiel."""
+        path, title = _str(params, "project_path"), _str(params, "title")
+        project = next(
+            (
+                p
+                for p in self.projects.values()
+                if self._full_path(p).lower() == path.lower() and p.group_id in self._parents
+            ),
+            None,
+        )
+        if project is None:
+            raise AdapterError("projet hors des groupes du référentiel gitlab-groups")
+        full = self._full_path(project)
+        if tool == "gitlab.create_issue":
+            key: tuple[str, ...] = ("issue", full, title)
+            mark, url = "#", "issues"
+        else:
+            key = ("mr", full, _str(params, "source_branch"), _str(params, "target_branch"))
+            mark, url = "!", "merge_requests"
+        async with self._lock:
+            await asyncio.sleep(0)  # point de suspension : la course serait réelle sans verrou
+            created = key not in self.items
+            if created:
+                self.items[key] = 1 + sum(1 for k in self.items if k[:2] == key[:2])
+            iid = self.items[key]
+        return AdapterResult(
+            output={
+                "iid": iid,
+                "ref": f"{full}{mark}{iid}",
+                "web_url": f"{project.web_url}/-/{url}/{iid}",
+            },
+            logs=[f"{url} {mark}{iid} {'créé' if created else 'déjà présent'}"],
             created=created,
         )
