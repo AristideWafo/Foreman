@@ -64,6 +64,18 @@ MCP_WRITES: Final[Mapping[str, McpWrite]] = {
         frozenset({"parent_group_id", "name", "path", "boilerplate"}),
         free_text=frozenset({"name"}),
     ),
+    # Ticket et merge request : toujours une CRÉATION (aucun iid n'est jamais envoyé) dans un projet
+    # d'un groupe du référentiel `gitlab-groups` (`scope.py`, prédicat `project_path`).
+    "gitlab.create_issue": McpWrite(
+        "save_work_item",
+        frozenset({"project_path", "title", "description"}),
+        free_text=frozenset({"title", "description"}),
+    ),
+    "gitlab.create_merge_request": McpWrite(
+        "save_merge_request",
+        frozenset({"project_path", "title", "source_branch", "target_branch", "description"}),
+        free_text=frozenset({"title", "description"}),
+    ),
 }
 # Liste FERMÉE des lectures MCP (figée par test). La classe `read` d'un YAML ne prouve rien : un
 # outil distant qui écrit, déclaré `read`, serait appelable depuis le chat sans approbation.

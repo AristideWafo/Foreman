@@ -34,6 +34,8 @@ CATALOG_DIR = REPO_ROOT / "catalog"
 # Outil -> (classe, réversibilité) : la classe vient du catalogue, jamais du modèle.
 S1_TOOLS = {
     "gitlab.create_project": ("write_registry", "irreversible"),
+    "gitlab.create_issue": ("write_registry", "irreversible"),
+    "gitlab.create_merge_request": ("write_registry", "irreversible"),
     "server.apply_playbook": ("write_registry", "per_playbook"),
     "server.healthcheck": ("read", "not_applicable"),
     "dns.list_records": ("read", "not_applicable"),

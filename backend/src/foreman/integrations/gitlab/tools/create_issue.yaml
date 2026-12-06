@@ -1,0 +1,27 @@
+tool: gitlab.create_issue
+version: 1.0.0
+class: write_registry
+reversibility: irreversible        # aucun outil de clôture ni de suppression : règle R8 (décision n°5)
+connector: gitlab
+backend: mcp
+mcp_tool: save_work_item           # écriture permise par la table fermée `MCP_WRITES`
+description: "Crée un ticket dans un projet d'un groupe du référentiel gitlab-groups (jamais de modification)."
+input:
+  type: object
+  required: [project_path, title]
+  properties:
+    project_path: {type: string, minLength: 3, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    title: {type: string, minLength: 1, maxLength: 100}
+    description: {type: string, minLength: 1, maxLength: 4000}   # aucune ligne ne commence par « / »
+  additionalProperties: false
+output: {iid: integer, ref: string, web_url: string}
+idempotency:
+  key: "{project_id}:gitlab.issue:{input.project_path}:{input.title}"
+  strategy: lookup_then_create     # lecture puis création dans la même section critique
+registry:
+  resource_type: gitlab_issue
+  external_id: ref
+  marking: "mention managed-by=foreman en dernière ligne de la description"
+scope: {kind: create, parent: project_path}
+redact: []
+timeout_s: 30

@@ -34,16 +34,28 @@ MAX_CONTENT_CHARS: Final = 480  # la gateway coupe toute chaîne à 500 caractè
 MAX_FILE_LINES: Final = 100
 MAX_TITLE: Final = 80
 MAX_LIST_BYTES: Final = 3500  # sous les 4 Kio de la gateway (`MAX_OUTPUT_BYTES`)
+MAX_ITEM_TITLE: Final = 100
 LOOKUP_SIZE: Final = 100  # projets examinés avant de créer (une seule page)
 MARKING: Final = "managed-by=foreman"
+MARK_LINE: Final = f"({MARKING})"
 # Appelés en plus des `mcp_tool` du catalogue (vérification du parent, sonde).
-HELPER_TOOLS: Final = ("get_group", "get_user", "list_groups", "list_projects")
+HELPER_TOOLS: Final = (
+    "get_group",
+    "get_user",
+    "list_groups",
+    "list_merge_requests",
+    "list_projects",
+    "list_work_items",
+)
 PROBES: Final[Mapping[str, tuple[str, Mapping[str, JsonValue]]]] = {
     "MCP get_user": ("get_user", {"me": True}),
     "MCP list_groups": ("list_groups", {"first": 1}),
 }
 _PROJECT_PATH: Final = re.compile(r"[a-z0-9][a-z0-9-]{1,60}")
 _BOILERPLATES: Final = ("go-api", "vue-web")
+_PROJECT_REF: Final = re.compile(r"[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)+", re.IGNORECASE)
+_BRANCH_REF: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
+_ITEM_WRAPPERS: Final = ("workItem", "work_item", "mergeRequest", "merge_request")
 _GID: Final = re.compile(r"gid://gitlab/[A-Za-z:]+/(\d{1,18})")
 
 # Champ de sortie -> noms acceptés dans la réponse (le premier est celui de GitLab MCP observé).
@@ -232,6 +244,8 @@ class RealGitLab:
             raise gitlab_error("outil non fourni par ce connecteur")
         if tool == "gitlab.create_project":
             return await self._create_project(name, params)
+        if tool in ("gitlab.create_issue", "gitlab.create_merge_request"):
+            return await self._create_item(tool, name, params)
         # Refus AVANT tout appel : un outil sans traitement prévu n'atteint jamais le serveur.
         if tool not in {*_CURSOR_LISTS, *_PAGE_LISTS, "gitlab.get_project", "gitlab.read_file"}:
             raise gitlab_error("outil non fourni par ce connecteur")
@@ -319,6 +333,98 @@ class RealGitLab:
             created=created,
         )
 
+    def _project_of(self, params: Mapping[str, JsonValue]) -> str:
+        """Chemin d'un projet sous un groupe du référentiel (casse ignorée), sinon refus."""
+        path = params.get("project_path")
+        if (
+            not isinstance(path, str)
+            or not _PROJECT_REF.fullmatch(path)
+            or ".." in path
+            or path.lower().endswith(".git")
+            or not any(path.lower().startswith(f"{g.lower()}/") for g in self._parents.values())
+        ):
+            raise gitlab_error("projet hors des groupes du référentiel gitlab-groups")
+        return path
+
+    async def _create_item(
+        self, tool: str, save: str, params: Mapping[str, JsonValue]
+    ) -> AdapterResult:
+        """Ticket ou merge request : lire les existants, puis `save_*` SANS iid (création seule).
+
+        Les arguments sont construits un à un ; un iid ne part jamais, donc rien n'est modifié.
+        Forme de réponse non capturée : retenue seulement si elle prouve le titre (ou les branches),
+        sinon relue par la liste.
+        """
+        is_issue = tool == "gitlab.create_issue"
+        full_path = self._project_of(params)
+        title, description = params.get("title"), params.get("description")
+        if not isinstance(title, str) or not title or len(title) > MAX_ITEM_TITLE:
+            raise gitlab_error("paramètre invalide")
+        if description is not None and not isinstance(description, str):
+            raise gitlab_error("paramètre invalide")
+        body: dict[str, JsonValue] = {"project_id": full_path, "title": title}
+        match: dict[str, JsonValue] = {"title": title}
+        if is_issue:
+            body["type_name"] = "Issue"
+        else:
+            source, target = params.get("source_branch"), params.get("target_branch")
+            if not all(isinstance(b, str) and _BRANCH_REF.fullmatch(b) for b in (source, target)):
+                raise gitlab_error("paramètre invalide")
+            body |= {"source_branch": source, "target_branch": target}
+            match = {"sourceBranch": source, "targetBranch": target}
+        # Marquage en dernière ligne (jamais en tête : une ligne en « / » serait une action rapide).
+        body["description"] = f"{description}\n\n{MARK_LINE}" if description else MARK_LINE
+        lookup: tuple[str, Mapping[str, JsonValue]] = (
+            ("list_work_items", {"state": "all", "types": ["ISSUE"], "search": title[:100]})
+            if is_issue
+            else ("list_merge_requests", {"state": "opened"})
+        )
+
+        async def work(call: McpCall) -> tuple[dict[str, JsonValue], bool]:
+            found = await self._find_item(call, lookup, full_path, match)
+            if found is not None:
+                return found, False  # la gateway refuse tout ce qui n'est pas au registre
+            created = _item_of(await call(save, body, write=True), match)
+            if created is None:
+                created = await self._find_item(call, lookup, full_path, match)
+            if created is None:
+                raise gitlab_error(
+                    "création demandée mais introuvable : vérifiez sur GitLab avant de relancer"
+                )
+            return created, True
+
+        async with self._write_lock:
+            item, created = await self._server.run(work)
+        mark = "#" if is_issue else "!"
+        verb = "créé" if created else "déjà présent"
+        return AdapterResult(
+            output={
+                "iid": item["iid"],
+                "ref": f"{full_path}{mark}{item['iid']}",
+                "web_url": item["webUrl"],
+            },
+            logs=[f"{'ticket' if is_issue else 'merge request'} {mark}{item['iid']} {verb}"],
+            created=created,
+        )
+
+    async def _find_item(
+        self,
+        call: McpCall,
+        lookup: tuple[str, Mapping[str, JsonValue]],
+        full_path: str,
+        match: Mapping[str, JsonValue],
+    ) -> dict[str, JsonValue] | None:
+        """L'élément qui porte `match`, ou `None` si la liste est complète et ne l'a pas."""
+        tool, extra = lookup
+        data = await call(tool, {"project_id": full_path, "first": LOOKUP_SIZE, **extra})
+        for item in _items(data):
+            if (found := _item_of(item, match)) is not None:
+                return found
+        page = data.get("pageInfo") if isinstance(data, dict) else None
+        if not isinstance(page, dict) or page.get("hasNextPage") is not False:
+            raise gitlab_error("recherche incomplète : la création est refusée")
+        return None
+
     async def _find(
         self, call: McpCall, group_id: str, path: str, full_path: str
     ) -> dict[str, JsonValue] | None:
@@ -369,3 +475,26 @@ def _created(item: JsonValue, full_path: str) -> dict[str, JsonValue] | None:
     if type(item_id) is not int or not isinstance(url, str):
         return None
     return {"id": item_id, "webUrl": url}
+
+
+def _item_of(item: JsonValue, match: Mapping[str, JsonValue]) -> dict[str, JsonValue] | None:
+    """`{iid, webUrl}` si `item` (éventuellement enveloppé) porte exactement les champs `match`."""
+    if isinstance(item, dict):
+        for key in _ITEM_WRAPPERS:
+            if isinstance(item.get(key), dict):
+                item = item[key]
+                break
+    if not isinstance(item, dict):
+        return None
+    try:
+        shaped = _shape(item, {**_ISSUE, **_MERGE_REQUEST})
+    except AdapterError:
+        return None
+    full_title = item.get("title")  # `_shape` coupe le titre : comparer l'original
+    seen = {**shaped, **({"title": full_title} if "title" in shaped else {})}
+    if any(seen.get(k) != v for k, v in match.items()):
+        return None
+    iid, url = shaped.get("iid"), shaped.get("webUrl")
+    if type(iid) is not int or not isinstance(url, str):
+        return None
+    return {"iid": iid, "webUrl": url}
