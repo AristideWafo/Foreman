@@ -106,6 +106,11 @@ class MessageData(_Model):
         return out
 
 
+class PreviewField(_Model):
+    label: Annotated[str, Field(max_length=40)]
+    value: Annotated[str, Field(max_length=4100)]
+
+
 class CardStep(_Model):
     step: Annotated[int, Field(ge=1, description="Indice de l'étape dans la carte")]
     title: Annotated[str, Field(max_length=200)]
@@ -113,6 +118,8 @@ class CardStep(_Model):
     tool: Annotated[str | None, Field(max_length=100)] = None
     tool_class: ToolClass | None = None
     reversibility: Reversibility | None = None
+    # Texte exact écrit chez le fournisseur (description masquée) : relu avant approbation.
+    preview: list[PreviewField] | None = None
 
 
 class SkillRef(_Model):

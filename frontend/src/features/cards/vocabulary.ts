@@ -118,6 +118,9 @@ const TOOL_LABELS: Record<string, string> = {
   "gitlab.list_issues": "Lecture des tickets",
   "gitlab.list_merge_requests": "Lecture des demandes de fusion",
   "gitlab.read_file": "Lecture d'un fichier",
+  "gitlab.create_project": "Création d'un projet",
+  "gitlab.create_issue": "Création d'un ticket",
+  "gitlab.create_merge_request": "Ouverture d'une demande de fusion",
 };
 
 /** Un outil `gitlab.*` hors dictionnaire reste une lecture, sans nom technique affiché. */

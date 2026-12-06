@@ -188,3 +188,16 @@ async def test_the_card_carries_the_class_and_reversibility_of_the_catalog() -> 
     ]
     (record,) = (entry.record for entry in stored.values())
     assert card["plan_hash"] == record.content_hash == content_hash(record.content)
+
+
+def test_preview_shows_the_text_of_a_ticket_write_and_masks_secrets() -> None:
+    from foreman.core.planning import _preview
+
+    fields = _preview(
+        "gitlab.create_issue",
+        {"project_path": "g/p", "title": "T", "description": "token glpat-" + "a" * 24},
+    )
+    assert fields is not None
+    shown = {f.label: f.value for f in fields}
+    assert shown["Projet"] == "g/p" and "glpat-" + "a" * 24 not in shown["Description"]
+    assert _preview("gitlab.list_groups", {"title": "x"}) is None

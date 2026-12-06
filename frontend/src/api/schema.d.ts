@@ -732,6 +732,11 @@ export interface components {
         /** CardStep */
         CardStep: {
             /**
+             * Preview
+             * @default null
+             */
+            preview: components["schemas"]["PreviewField"][] | null;
+            /**
              * Reversibility
              * @default null
              */
@@ -1677,6 +1682,13 @@ export interface components {
             status: "proposed" | "dev_approved" | "admin_approved" | "invalidated" | "expired" | "executed";
             /** Version */
             version: number;
+        };
+        /** PreviewField */
+        PreviewField: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
         };
         /** Project */
         Project: {

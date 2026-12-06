@@ -383,6 +383,21 @@
       "CardStep": {
         "additionalProperties": false,
         "properties": {
+          "preview": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PreviewField"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Preview"
+          },
           "reversibility": {
             "anyOf": [
               {
@@ -2608,6 +2623,27 @@
           "expires_at"
         ],
         "title": "PlanView",
+        "type": "object"
+      },
+      "PreviewField": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "maxLength": 40,
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 4100,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "PreviewField",
         "type": "object"
       },
       "Project": {
