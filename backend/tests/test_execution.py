@@ -5,6 +5,7 @@ import json
 import logging
 import os
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -340,6 +341,35 @@ async def test_a_refused_approval_reissues_the_plan_card_from_the_stored_state()
     assert (cards[0].status, cards[0].approvable) == ("expired", False)
     stored = await stores.plans.get(project, record.id)
     assert stored is not None and stored.status == "expired"  # écrit, plus seulement affiché
+
+
+async def test_a_plan_whose_rule_needs_an_unavailable_approval_is_refused_at_validation() -> None:
+    catalog = mechanics_catalog()
+    matrix = catalog.policy
+    rules = [
+        rule.model_copy(update={"requires": ["plan_approved", "adoption_approved_by_admin"]})
+        if rule.id
+        in ("R6-ecriture-staging", "R8-irreversible")  # celle de l'étape, quelle qu'elle soit
+        else rule
+        for rule in matrix.rules
+    ]
+    catalog = replace(catalog, policy=matrix.model_copy(update={"rules": rules}))
+    projects = InMemoryProjectStore()
+    _, stores = in_memory_stores(projects=projects)
+    project = (await projects.create("p")).id
+    draft = Draft(
+        title="Projet",
+        summary="Un projet",
+        environment="staging",
+        steps=[DraftStep("Racine", "gitlab.create_project", repository("aa"))],
+    )
+    record, _ = await Planner(catalog, stores.plans, stores.registry).propose(
+        project, draft, DEV_USER_ID
+    )
+    refused = await ApprovalService(catalog, stores, InMemoryEventLog(), dev_members()).approve(
+        project, record.id, record.content_hash, ADMIN_PRINCIPAL
+    )
+    assert refused == ApprovalRefused("policy_denied")  # aucune exécution ne part vers un échec
 
 
 async def test_a_production_plan_waits_for_an_admin_who_then_starts_the_execution() -> None:
