@@ -81,6 +81,18 @@ MCP_WRITES: Final[Mapping[str, McpWrite]] = {
 # outil distant qui écrit, déclaré `read`, serait appelable depuis le chat sans approbation.
 MCP_READS: Final[Mapping[str, str]] = {
     "gitlab.get_project": "get_project",
+    "gitlab.list_commits": "list_commits",
+    "gitlab.get_commit": "get_commit",
+    "gitlab.list_tags": "list_tags",
+    "gitlab.list_releases": "list_releases",
+    "gitlab.list_milestones": "list_milestones",
+    "gitlab.list_repository_tree": "list_repository_tree",
+    "gitlab.list_project_members": "list_project_members",
+    "gitlab.list_pipeline_schedules": "list_pipeline_schedules",
+    "gitlab.get_pipeline": "get_pipeline",
+    "gitlab.get_job": "get_job",
+    "gitlab.get_merge_request": "get_merge_request",
+    "gitlab.get_work_item": "get_work_item",
     "gitlab.list_branches": "list_branches",
     "gitlab.list_groups": "list_groups",
     "gitlab.list_issues": "list_work_items",

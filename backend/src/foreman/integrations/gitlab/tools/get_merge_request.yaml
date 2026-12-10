@@ -1,0 +1,26 @@
+tool: gitlab.get_merge_request
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: get_merge_request
+description: "Donne les métadonnées d'une merge request GitLab. Ni diff ni commentaires."
+input:
+  type: object
+  required: [project_id, merge_request_iid]
+  properties:
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    merge_request_iid: {type: integer, minimum: 1, maximum: 9999999999}
+  additionalProperties: false
+output:
+  iid: integer
+  title: string
+  state: string
+  sourceBranch: string
+  targetBranch: string
+  author: string
+  webUrl: string
+scope: {kind: read}
+redact: []
+timeout_s: 15

@@ -1,0 +1,23 @@
+tool: gitlab.list_pipeline_schedules
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: list_pipeline_schedules
+description: "Liste les pipelines planifiés d'un projet GitLab (id : identifiant ou chemin du projet)."
+input:
+  type: object
+  required: [id]
+  properties:
+    id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    scope: {enum: [active, inactive]}
+    page: {type: integer, minimum: 1, maximum: 10}
+    per_page: {type: integer, minimum: 1, maximum: 10}
+  additionalProperties: false
+output:
+  nodes:
+    - {id: integer, description: string, ref: string, cron: string, active: boolean}
+scope: {kind: read}
+redact: []
+timeout_s: 15

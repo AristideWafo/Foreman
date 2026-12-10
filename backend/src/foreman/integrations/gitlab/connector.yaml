@@ -45,6 +45,18 @@ tools_enabled_when:
   gitlab.list_issues: [main]
   gitlab.list_merge_requests: [main]
   gitlab.read_file: [main]
+  gitlab.list_commits: [main]
+  gitlab.get_commit: [main]
+  gitlab.list_tags: [main]
+  gitlab.list_releases: [main]
+  gitlab.list_milestones: [main]
+  gitlab.list_repository_tree: [main]
+  gitlab.list_project_members: [main]
+  gitlab.list_pipeline_schedules: [main]
+  gitlab.get_pipeline: [main]
+  gitlab.get_job: [main]
+  gitlab.get_merge_request: [main]
+  gitlab.get_work_item: [main]
 probes:
   - {name: connexion_valide, token: main, call: "MCP get_user"}
   - {name: lire_groupes, token: main, call: "MCP list_groups"}

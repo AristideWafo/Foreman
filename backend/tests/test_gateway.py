@@ -1572,6 +1572,9 @@ def test_requirements_add_the_admin_approval_an_environment_demands() -> None:
 READ_TOOLS = [
     *("list_groups", "list_projects", "get_project", "list_branches"),
     *("list_pipelines", "list_issues", "list_merge_requests", "read_file"),
+    *("list_commits", "get_commit", "list_tags", "list_releases", "list_milestones"),
+    *("list_repository_tree", "list_project_members", "list_pipeline_schedules"),
+    *("get_pipeline", "get_job", "get_merge_request", "get_work_item"),
 ]
 
 

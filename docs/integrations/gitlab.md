@@ -5,14 +5,14 @@ Séries de PR : #300 à #305 (ticket #299).
 
 ## Ce que l'agent peut faire
 
-- **Lire** (sans plan, ni carte, ni approbation) : 8 outils de classe `read`, appelés directement par le modèle
+- **Lire** (sans plan, ni carte, ni approbation) : 20 outils de classe `read`, appelés directement par le modèle
   pendant un tour de chat, via `Gateway.read`.
 - **Écrire** : un seul outil, `gitlab.create_project`, jamais exposé au modèle. Il le propose comme étape de
   `propose_plan` ; un admin approuve, puis le moteur exécute. **Les groupes se créent et se suppriment à la main.**
 
 Tout passe par le **serveur MCP** de GitLab (`https://gitlab.com/api/v4/mcp`) : l'API REST refuse le jeton `mcp`.
 
-## Les 8 outils de lecture
+## Les outils de lecture
 
 | Outil du catalogue | Outil MCP | Paramètres |
 | --- | --- | --- |
@@ -24,6 +24,17 @@ Tout passe par le **serveur MCP** de GitLab (`https://gitlab.com/api/v4/mcp`) : 
 | `gitlab.list_issues` | `list_work_items` (`types: ["ISSUE"]`) | `project_id`, `state` |
 | `gitlab.list_merge_requests` | `list_merge_requests` | `project_id`, `state` |
 | `gitlab.read_file` | `get_repository_file` | `project_id`, `file_path`, `ref` |
+
+### Métadonnées (#424)
+
+`list_commits`, `get_commit`, `list_tags`, `list_releases`, `list_milestones`, `list_repository_tree` (noms seulement),
+`list_project_members`, `list_pipeline_schedules`, `get_pipeline` (avec ses 10 premiers jobs), `get_job`,
+`get_merge_request`, `get_work_item`. Même nom côté MCP.
+
+**Jamais de diff, de journal, de commentaire, de description de ticket ni d'artefact** : les paramètres qui les
+demanderaient (`include`, `detail`, `diff_detail`, `url`) sont refusés par la gateway. Restent écartés : recherche
+(`search`, `semantic_search`), artefacts et Pages, car ils peuvent rendre le contenu d'un fichier de secrets.
+Formes de réponse **non observées** sur le serveur réel : une réponse méconnue est une erreur.
 
 Les identifiants de lecture sont des **chaînes** ; la liste exacte des paramètres est celle des YAML.
 

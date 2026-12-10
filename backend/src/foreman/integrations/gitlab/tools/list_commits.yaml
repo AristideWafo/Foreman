@@ -1,0 +1,25 @@
+tool: gitlab.list_commits
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: list_commits
+description: "Liste les commits d'un projet GitLab (sans le contenu des changements), 10 par page."
+input:
+  type: object
+  required: [project_id]
+  properties:
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    ref_name: {type: string, minLength: 1, maxLength: 255}
+    path: {type: string, minLength: 1, maxLength: 500, pattern: "^(?!.*\\.\\.)[^\\x00]+$"}
+    first: {type: integer, minimum: 1, maximum: 10}
+    after: {type: string, minLength: 1, maxLength: 200}
+  additionalProperties: false
+output:
+  nodes:
+    - {shortId: string, title: string, author: string, createdAt: string, webUrl: string}
+  pageInfo: {hasNextPage: boolean, endCursor: string}
+scope: {kind: read}
+redact: []
+timeout_s: 15

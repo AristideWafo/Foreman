@@ -1,0 +1,25 @@
+tool: gitlab.list_milestones
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: list_milestones
+description: "Liste les jalons d'un projet GitLab, 10 par page."
+input:
+  type: object
+  required: [project_id]
+  properties:
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    state: {enum: [active, closed]}
+    search: {type: string, minLength: 1, maxLength: 100}
+    first: {type: integer, minimum: 1, maximum: 10}
+    after: {type: string, minLength: 1, maxLength: 200}
+  additionalProperties: false
+output:
+  nodes:
+    - {iid: integer, title: string, state: string, dueDate: string, webUrl: string}
+  pageInfo: {hasNextPage: boolean, endCursor: string}
+scope: {kind: read}
+redact: []
+timeout_s: 15

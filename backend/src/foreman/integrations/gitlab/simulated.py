@@ -73,6 +73,39 @@ def _page(nodes: list[JsonValue]) -> dict[str, JsonValue]:
     return {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": ""}}
 
 
+_DATE = "2026-01-01T00:00:00Z"
+_COMMIT: dict[str, JsonValue] = {
+    "shortId": "a1b2c3d",
+    "title": "Initialiser le dépôt",
+    "author": "demo",
+    "createdAt": _DATE,
+}
+_JOB: dict[str, JsonValue] = {"id": 7002, "name": "test", "stage": "test", "status": "failed"}
+_MR: dict[str, JsonValue] = {
+    "iid": 1,
+    "title": "Ajouter la page d'accueil",
+    "state": "opened",
+    "author": "demo",
+}
+# Lectures sans état : outil -> réponse fixe (liste si c'est une liste).
+_CANNED: dict[str, list[JsonValue] | dict[str, JsonValue]] = {
+    "gitlab.list_commits": [_COMMIT],
+    "gitlab.get_commit": _COMMIT,
+    "gitlab.list_tags": [{"name": "v1.0.0", "commitShortId": "a1b2c3d"}],
+    "gitlab.list_releases": [{"tagName": "v1.0.0", "name": "1.0.0", "releasedAt": _DATE}],
+    "gitlab.list_milestones": [{"iid": 1, "title": "v1", "state": "active"}],
+    "gitlab.list_repository_tree": [{"name": "README.md", "type": "blob"}],
+    "gitlab.list_project_members": [{"username": "demo", "name": "Démo", "accessLevel": "OWNER"}],
+    "gitlab.list_pipeline_schedules": [
+        {"id": 1, "description": "Nuit", "ref": "main", "cron": "0 2 * * *", "active": True}
+    ],
+    "gitlab.get_pipeline": {"id": 9002, "status": "failed", "ref": "feat/demo", "jobs": [_JOB]},
+    "gitlab.get_job": {**_JOB, "failureReason": "script_failure"},
+    "gitlab.get_merge_request": {**_MR, "sourceBranch": "feat/demo", "targetBranch": "main"},
+    "gitlab.get_work_item": {"iid": 1, "title": "Ajouter l'authentification", "state": "opened"},
+}
+
+
 class SimulatedGitLab:
     """Les identifiants de dépôt sont séquentiels (dès 5000 par défaut). Le registre de ressources
     survit aux redémarrages, pas ce faux : un serveur démarre donc à une base aléatoire
@@ -135,6 +168,11 @@ class SimulatedGitLab:
             return await self._create_project(params)
         if tool in ("gitlab.create_issue", "gitlab.create_merge_request"):
             return await self._create_item(tool, params)
+        if (canned := _CANNED.get(tool)) is not None:
+            self._project(params, "id" if "id" in params else "project_id")
+            if isinstance(canned, list):
+                return AdapterResult(output=_page(canned), logs=[])
+            return AdapterResult(output=dict(canned), logs=[])
         reader = self._READS.get(tool)
         if reader is not None:
             return AdapterResult(output=reader(self, params), logs=[])

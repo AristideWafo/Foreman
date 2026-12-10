@@ -1,0 +1,25 @@
+tool: gitlab.get_job
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: get_job
+description: "Donne l'état d'un job CI GitLab et sa raison d'échec. Pas le journal."
+input:
+  type: object
+  required: [id, job_id]
+  properties:
+    id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    job_id: {type: integer, minimum: 1, maximum: 9999999999}
+  additionalProperties: false
+output:
+  id: integer
+  name: string
+  stage: string
+  status: string
+  failureReason: string
+  webUrl: string
+scope: {kind: read}
+redact: []
+timeout_s: 15
