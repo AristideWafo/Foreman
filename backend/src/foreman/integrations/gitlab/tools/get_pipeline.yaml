@@ -1,0 +1,26 @@
+tool: gitlab.get_pipeline
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: get_pipeline
+description: "Donne l'état d'un pipeline GitLab et ses 10 premiers jobs (id : identifiant ou chemin du projet)."
+input:
+  type: object
+  required: [id, pipeline_id]
+  properties:
+    id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    pipeline_id: {type: integer, minimum: 1, maximum: 9999999999}
+  additionalProperties: false
+output:
+  id: integer
+  status: string
+  ref: string
+  webUrl: string
+  createdAt: string
+  jobs:
+    - {id: integer, name: string, stage: string, status: string}
+scope: {kind: read}
+redact: []
+timeout_s: 15

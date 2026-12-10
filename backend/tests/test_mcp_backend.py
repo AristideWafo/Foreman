@@ -95,6 +95,6 @@ def test_a_remote_write_cannot_be_declared_as_a_read() -> None:
     # Table figée sur les outils réels : ni plus, ni moins.
     assert {t.tool: t.mcp_tool for t in reads} == dict(MCP_READS)
     declared = real_catalog().tools["gitlab.list_pipelines"].model_dump(by_alias=True)
-    for change in ({"mcp_tool": "delete_pipeline"}, {"tool": "gitlab.list_tags"}):
+    for change in ({"mcp_tool": "delete_pipeline"}, {"tool": "gitlab.get_artifact_file"}):
         with pytest.raises(ValidationError, match="MCP_READS"):
             ToolDefinition.model_validate({**declared, **change})

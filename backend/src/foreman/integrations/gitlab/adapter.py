@@ -102,16 +102,76 @@ _ISSUE: Final[Fields] = {
     "webUrl": ("webUrl", "web_url"),
     "updatedAt": ("updatedAt", "updated_at"),
 }
-# Listes à curseur (`first`/`after`) : outil -> champs ; listes à pages (`page`/`per_page`) ensuite.
-_CURSOR_LISTS: Final[Mapping[str, Fields]] = {
-    "gitlab.list_groups": _GROUP,
-    "gitlab.list_projects": _PROJECT,
-    "gitlab.list_merge_requests": _MERGE_REQUEST,
-    "gitlab.list_issues": _ISSUE,
+_COMMIT: Final[Fields] = {
+    "shortId": ("shortId", "short_id"),
+    "title": ("title",),
+    "author": ("authorName", "author_name", "author.name", "author"),
+    "createdAt": ("createdAt", "created_at", "committedDate", "committed_date"),
+    "webUrl": ("webUrl", "web_url"),
 }
-_PAGE_LISTS: Final[Mapping[str, Fields]] = {
-    "gitlab.list_branches": _BRANCH,
-    "gitlab.list_pipelines": _PIPELINE,
+_TAG: Final[Fields] = {
+    "name": ("name",),
+    "commitShortId": ("commitShortId", "commit.shortId", "commit.short_id"),
+}
+_RELEASE: Final[Fields] = {
+    "tagName": ("tagName", "tag_name"),
+    "name": ("name",),
+    "releasedAt": ("releasedAt", "released_at"),
+}
+_MILESTONE: Final[Fields] = {
+    "iid": ("iid",),
+    "title": ("title",),
+    "state": ("state",),
+    "dueDate": ("dueDate", "due_date"),
+    "webUrl": ("webUrl", "web_url", "webPath"),
+}
+_ENTRY: Final[Fields] = {"name": ("name",), "type": ("type",)}
+_MEMBER: Final[Fields] = {
+    "username": ("username", "user.username"),
+    "name": ("name", "user.name"),
+    "accessLevel": ("accessLevel.stringValue", "accessLevel", "role", "access_level"),
+}
+_SCHEDULE: Final[Fields] = {
+    "id": ("id",),
+    "description": ("description",),
+    "ref": ("ref",),
+    "cron": ("cron",),
+    "active": ("active",),
+}
+_JOB: Final[Fields] = {
+    "id": ("id",),
+    "name": ("name",),
+    "stage": ("stage.name", "stage"),
+    "status": ("status",),
+    "failureReason": ("failureReason", "failure_reason", "failureMessage"),
+    "webUrl": ("webUrl", "web_url", "webPath"),
+}
+# Listes : outil -> (champs, arguments par défaut).
+_CURSOR: Final[Mapping[str, int]] = {"first": PAGE_SIZE}
+_PAGED: Final[Mapping[str, int]] = {"page": 1, "per_page": PAGE_SIZE}
+_LISTS: Final[Mapping[str, tuple[Fields, Mapping[str, int]]]] = {
+    "gitlab.list_groups": (_GROUP, _CURSOR),
+    "gitlab.list_projects": (_PROJECT, _CURSOR),
+    "gitlab.list_merge_requests": (_MERGE_REQUEST, _CURSOR),
+    "gitlab.list_issues": (_ISSUE, _CURSOR),
+    "gitlab.list_commits": (_COMMIT, _CURSOR),
+    "gitlab.list_tags": (_TAG, _CURSOR),
+    "gitlab.list_milestones": (_MILESTONE, _CURSOR),
+    "gitlab.list_project_members": (_MEMBER, _CURSOR),
+    "gitlab.list_repository_tree": (_ENTRY, {}),  # l'outil distant n'a pas de `first`
+    "gitlab.list_branches": (_BRANCH, _PAGED),
+    "gitlab.list_pipelines": (_PIPELINE, _PAGED),
+    "gitlab.list_releases": (_RELEASE, _PAGED),
+    "gitlab.list_pipeline_schedules": (_SCHEDULE, _PAGED),
+}
+# Détails : outil -> (champs, enveloppe éventuelle de la réponse).
+_DETAILS: Final[Mapping[str, tuple[Fields, str]]] = {
+    "gitlab.get_project": (_DETAIL, "project"),
+    "gitlab.get_commit": (_COMMIT, "commit"),
+    "gitlab.get_pipeline": (_PIPELINE, "pipeline"),
+    "gitlab.get_job": (_JOB, "job"),
+    "gitlab.get_merge_request": (_MERGE_REQUEST, "mergeRequest"),
+    "gitlab.get_work_item": (_ISSUE, "workItem"),
 }
 
 
@@ -150,7 +210,7 @@ def _shape(item: JsonValue, fields: Fields) -> dict[str, JsonValue]:
             continue
         if name in ("id", "iid"):
             value = _number(value)
-        if name == "title" and isinstance(value, str):
+        if name in ("title", "description") and isinstance(value, str):
             value = value[:MAX_TITLE]
         out[name] = value
     if not out:
@@ -170,8 +230,8 @@ def _items(data: JsonValue) -> list[JsonValue]:
     raise _bad_response()
 
 
-def _listing(data: JsonValue, fields: Fields) -> dict[str, JsonValue]:
-    nodes: list[JsonValue] = [_shape(i, fields) for i in _items(data)[:PAGE_SIZE]]
+def _listing(data: JsonValue, fields: Fields, limit: int = PAGE_SIZE) -> dict[str, JsonValue]:
+    nodes: list[JsonValue] = [_shape(i, fields) for i in _items(data)[:limit]]
     # shortcut: filet de sécurité, les derniers éléments sont écartés (sans le dire) si la page
     # dépasse le budget ; à revoir si le schéma de sortie gagne un indicateur.
     while len(nodes) > 1 and len(json.dumps(nodes)) > MAX_LIST_BYTES:
@@ -183,6 +243,18 @@ def _listing(data: JsonValue, fields: Fields) -> dict[str, JsonValue]:
             "hasNextPage": page.get("hasNextPage"),
             "endCursor": page.get("endCursor"),
         }
+    return output
+
+
+def _detail(data: JsonValue, tool: str) -> dict[str, JsonValue]:
+    fields, wrapper = _DETAILS[tool]
+    nested = data.get(wrapper) if isinstance(data, dict) else None
+    item = nested or data
+    output = _shape(item, fields)
+    if tool == "gitlab.get_pipeline" and isinstance(data, dict):
+        jobs = data.get("jobs") or (item.get("jobs") if isinstance(item, dict) else None)
+        if jobs is not None:
+            output["jobs"] = _listing(jobs, _JOB)["nodes"]
     return output
 
 
@@ -247,16 +319,15 @@ class RealGitLab:
         if tool in ("gitlab.create_issue", "gitlab.create_merge_request"):
             return await self._create_item(tool, name, params)
         # Refus AVANT tout appel : un outil sans traitement prévu n'atteint jamais le serveur.
-        if tool not in {*_CURSOR_LISTS, *_PAGE_LISTS, "gitlab.get_project", "gitlab.read_file"}:
+        if tool not in {*_LISTS, *_DETAILS, "gitlab.read_file"}:
             raise gitlab_error("outil non fourni par ce connecteur")
         args = dict(params)
-        if tool in _CURSOR_LISTS:
-            args.setdefault("first", PAGE_SIZE)
-            if tool == "gitlab.list_issues":
-                args["types"] = ["ISSUE"]
-        elif tool in _PAGE_LISTS:
-            args.setdefault("page", 1)
-            args.setdefault("per_page", PAGE_SIZE)
+        if tool in _LISTS:
+            args = {**_LISTS[tool][1], **args}
+        if tool == "gitlab.list_issues":
+            args["types"] = ["ISSUE"]
+        elif tool == "gitlab.get_pipeline":
+            args |= {"include": ["jobs"], "first": PAGE_SIZE}
         elif tool == "gitlab.read_file":
             args.setdefault("ref", "HEAD")
             args["limit"] = MAX_FILE_LINES
@@ -265,11 +336,16 @@ class RealGitLab:
             return await call(name, args)
 
         data = await self._server.run(read)
-        if fields := _CURSOR_LISTS.get(tool) or _PAGE_LISTS.get(tool):
-            return AdapterResult(output=_listing(data, fields))
-        if tool == "gitlab.get_project":
-            nested = data.get("project") if isinstance(data, dict) else None
-            return AdapterResult(output=_shape(nested or data, _DETAIL))
+        if tool == "gitlab.list_repository_tree":
+            # Jusqu'à 100 entrées par page distante : on en garde autant que le budget le permet.
+            output = _listing(data, _ENTRY, limit=100)
+            kept = output["nodes"]
+            output["truncated"] = isinstance(kept, list) and len(kept) < len(_items(data))
+            return AdapterResult(output=output)
+        if tool in _LISTS:
+            return AdapterResult(output=_listing(data, _LISTS[tool][0]))
+        if tool in _DETAILS:
+            return AdapterResult(output=_detail(data, tool))
         return AdapterResult(output=_file(data, args))
 
     async def _create_project(self, save: str, params: Mapping[str, JsonValue]) -> AdapterResult:

@@ -1,0 +1,24 @@
+tool: gitlab.get_work_item
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: get_work_item
+description: "Donne les métadonnées d'un ticket GitLab. Ni description ni commentaires."
+input:
+  type: object
+  required: [project_id, work_item_iid]
+  properties:
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    work_item_iid: {type: integer, minimum: 1, maximum: 9999999999}
+  additionalProperties: false
+output:
+  iid: integer
+  title: string
+  state: string
+  webUrl: string
+  updatedAt: string
+scope: {kind: read}
+redact: []
+timeout_s: 15

@@ -162,6 +162,50 @@ async def test_reads_refuse_secret_files_and_drop_what_the_output_does_not_decla
     assert server.invalid == []  # arguments conformes aux schémas réels
 
 
+async def test_metadata_reads_send_valid_arguments_and_never_ask_for_contents() -> None:
+    mr = {"iid": 1, "title": "t", "description": "corps"}
+    item = {"id": 1, "iid": 1, "name": "n", "title": "t", "shortId": "a1b2c3d", "username": "u"}
+    one, many = {"project_id": "1"}, {"nodes": [item]}
+    calls: dict[str, dict[str, JsonValue]] = {
+        "list_commits": one,
+        "get_commit": {**one, "commit_sha": "a1b2c3d"},
+        "list_tags": one,
+        "list_releases": one,
+        "list_milestones": one,
+        "list_repository_tree": one,
+        "list_project_members": one,
+        "list_pipeline_schedules": {"id": "1"},
+        "get_pipeline": {"id": "1", "pipeline_id": 2},
+        "get_job": {"id": "1", "job_id": 3},
+        "get_merge_request": {**one, "merge_request_iid": 1},
+        "get_work_item": {**one, "work_item_iid": 1},
+    }
+    answers: dict[str, object] = {name: many for name in calls if name.startswith("list_")}
+    answers |= {"get_commit": item, "get_job": item, "get_work_item": {"workItem": item}}
+    answers |= {"get_merge_request": {"mergeRequest": mr}, "get_pipeline": {"inattendu": 1}}
+    server = FakeGitLabMcpServer({k: lambda _, v=v: v for k, v in answers.items()})
+    world = make_world(gitlab=real_gitlab(server))
+    for name, params in calls.items():
+        if name == "get_pipeline":
+            with pytest.raises(CallFailed):  # forme méconnue : une erreur
+                await read(world, f"gitlab.{name}", params)
+            continue
+        out = await read(world, f"gitlab.{name}", params)
+        assert out and "corps" not in str(out)
+    assert server.invalid == []
+    # Diff, journal, artefact, URL libre : le paramètre est refusé avant tout appel.
+    sent = len(server.requests)
+    for name, extra in (
+        ("get_commit", {"diff_detail": "full_patch"}),
+        ("get_merge_request", {"include": ["diffs"]}),
+        ("get_job", {"include": ["log"]}),
+        ("list_commits", {"url": "https://evil.example"}),
+    ):
+        with pytest.raises(CallDenied):
+            await read(world, f"gitlab.{name}", {**calls[name], **extra})
+    assert len(server.requests) == sent
+
+
 async def test_a_rejected_token_is_refreshed_once_then_asks_to_reconnect() -> None:
     authorization = FakeGitLabAuthServer()
     tokens, _, connectors, _ = await oauth_world(authorization, connected_for_s=7200)

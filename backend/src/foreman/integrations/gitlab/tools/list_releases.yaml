@@ -1,0 +1,22 @@
+tool: gitlab.list_releases
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: list_releases
+description: "Liste les releases d'un projet GitLab, de la plus récente à la plus ancienne."
+input:
+  type: object
+  required: [project_id]
+  properties:
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    page: {type: integer, minimum: 1, maximum: 10}
+    per_page: {type: integer, minimum: 1, maximum: 10}
+  additionalProperties: false
+output:
+  nodes:
+    - {tagName: string, name: string, releasedAt: string}
+scope: {kind: read}
+redact: []
+timeout_s: 15

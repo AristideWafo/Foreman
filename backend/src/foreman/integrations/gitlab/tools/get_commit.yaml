@@ -1,0 +1,24 @@
+tool: gitlab.get_commit
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: get_commit
+description: "Donne les métadonnées d'un commit GitLab : titre, auteur, date. Pas le diff."
+input:
+  type: object
+  required: [project_id, commit_sha]
+  properties:
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    commit_sha: {type: string, pattern: "^[0-9a-fA-F]{7,40}$"}
+  additionalProperties: false
+output:
+  shortId: string
+  title: string
+  author: string
+  createdAt: string
+  webUrl: string
+scope: {kind: read}
+redact: []
+timeout_s: 15

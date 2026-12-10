@@ -1,0 +1,25 @@
+tool: gitlab.list_repository_tree
+version: 1.0.0
+class: read
+reversibility: not_applicable
+connector: gitlab
+backend: mcp
+mcp_tool: list_repository_tree
+description: "Liste les fichiers et dossiers d'un dossier d'un projet GitLab (noms seulement)."
+input:
+  type: object
+  required: [project_id]
+  properties:
+    project_id: {type: string, minLength: 1, maxLength: 255, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"}
+    path: {type: string, minLength: 1, maxLength: 500, pattern: "^(?!.*\\.\\.)[^\\x00]+$"}
+    ref: {type: string, minLength: 1, maxLength: 255}
+    after: {type: string, minLength: 1, maxLength: 200}
+  additionalProperties: false
+output:
+  nodes:
+    - {name: string, type: string}
+  pageInfo: {hasNextPage: boolean, endCursor: string}
+  truncated: boolean
+scope: {kind: read}
+redact: []
+timeout_s: 15
